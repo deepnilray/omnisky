@@ -138,6 +138,58 @@ async function number(db, kind, id, ip) {
   return found ? [200, found] : [500, { error: 'could not save' }];
 }
 
+// Relay for archives that send no CORS header. Only these fixed queries can be run.
+const RELAY = {
+  dr4: { url: 'https://gea.esac.esa.int/tap-server/tap/sync', ra: 'ra', dec: 'dec', frame: 'ICRS',
+    sql: 'SELECT TOP 100 source_id, ra, dec, pmra, pmdec, phot_g_mean_mag, parallax FROM gaiadr4.gaia_source', id: 'source_id' },
+  ned: { url: 'https://ned.ipac.caltech.edu/tap/sync', ra: 'ra', dec: 'dec', frame: 'J2000',
+    sql: 'SELECT TOP 100 prefname, ra, dec, prefphytype, z FROM objdir' },
+  exo: { url: 'https://exoplanetarchive.ipac.caltech.edu/TAP/sync', ra: 'ra', dec: 'dec', box: true,
+    sql: 'select pl_name, hostname, ra, dec, sy_pmra, sy_pmdec, disc_year from pscomppars' }
+};
+export function csv(text) {
+  const rows = [];
+  let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(cell); cell = ''; }
+    else if (c === '\n') { row.push(cell.replace(/\r$/, '')); rows.push(row); row = []; cell = ''; }
+    else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  if (!rows.length || rows[0].length < 3) throw new Error('unexpected reply');   // error pages are XML or HTML
+  const head = rows.shift().map(h => h.trim().toLowerCase());
+  return rows.filter(r => r.length === head.length).map(r => Object.fromEntries(head.map((h, i) => [h, r[i].trim()])));
+}
+// a square around the circle; the page filters by true separation
+function box(ra, dec, r) {
+  const half = Math.min(180, r / Math.max(Math.cos(dec * Math.PI / 180), 1e-3));
+  const lo = (ra - half + 360) % 360, hi = (ra + half) % 360;
+  const inRa = half >= 180 ? 'ra>=0' : lo <= hi ? `ra between ${lo.toFixed(7)} and ${hi.toFixed(7)}` : `(ra>=${lo.toFixed(7)} or ra<=${hi.toFixed(7)})`;
+  return `${inRa} and dec between ${(dec - r).toFixed(7)} and ${(dec + r).toFixed(7)}`;
+}
+export async function relay(p) {
+  const s = Object.prototype.hasOwnProperty.call(RELAY, p.get('s')) ? RELAY[p.get('s')] : null;
+  if (!s) return null;
+  let where;
+  const id = p.get('id');
+  if (id !== null) {
+    if (!s.id || !/^\d{5,19}$/.test(id)) return null;
+    where = `${s.id}=${id}`;
+  } else {
+    const ra = Number(p.get('ra')), dec = Number(p.get('dec')), r = Number(p.get('r'));
+    if (p.get('ra') === null || p.get('dec') === null || !(ra >= 0 && ra < 360 && dec >= -90 && dec <= 90 && r > 0 && r <= 120)) return null;
+    where = s.box ? box(ra, dec, r / 3600)    // this archive's firewall refuses the geometry functions
+      : `CONTAINS(POINT('${s.frame}',${s.ra},${s.dec}),CIRCLE('${s.frame}',${ra.toFixed(7)},${dec.toFixed(7)},${(r / 3600).toFixed(7)}))=1`;
+  }
+  const q = `${s.sql} WHERE ${where}`;
+  const res = await fetch(s.url + '?' + new URLSearchParams({ REQUEST: 'doQuery', LANG: 'ADQL', FORMAT: 'csv', QUERY: q }), { signal: AbortSignal.timeout(25000) });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return { rows: csv(await res.text()) };
+}
+
 export default {
   async fetch(req, env) {
     const origin = req.headers.get('Origin');
@@ -146,6 +198,11 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { headers: head });
     const url = new URL(req.url);
     if (origin && !ALLOWED.includes(origin)) return out(403, { error: 'wrong origin' });
+    if (url.pathname === '/relay') {
+      if (!ALLOWED.includes(origin)) return out(403, { error: 'wrong origin' });
+      try { const d = await relay(url.searchParams); return d ? out(200, d) : out(400, { error: 'bad request' }); }
+      catch (e) { return out(502, { error: 'the archive did not answer' }); }
+    }
     try {
       await setup(env.DB);
       if (req.method === 'GET') {
