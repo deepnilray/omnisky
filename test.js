@@ -15,4 +15,8 @@ let q=CO.parsePosition('l=0 b=0'); near(q.ra,266.405,0.01); near(q.dec,-28.936,0
 q=CO.fromJName('2MASS J18365633+3847012'); near(q.ra,279.23471,1e-4); near(q.dec,38.78367,1e-4);
 q=CO.fromJName('SDSS J123456.78-012345.6'); near(q.ra,188.73658,1e-4); near(q.dec,-1.39600,1e-4);
 a.strictEqual(CO.fromJName('PSR J0534+2200'),null); a.strictEqual(CO.fromJName('Vega'),null);
+a.strictEqual(CO.parsePosition('10 20 2026-02-30 12:00'),null); a.strictEqual(CO.parsePosition('10 20 2025-02-29'),null); a(CO.parsePosition('10 20 2028-02-29'));
+a.strictEqual(CO.parseCo('Cogshall'),null);
+const N=require('./names.js'); N.load(require('./names.json'));
+a.strictEqual(N.find('HD 189733 B'),null); a(N.find('HD 189733 b')); a(N.find('HD 189733'));
 console.log('ok');

@@ -21,15 +21,23 @@ function slot(svc) {
   });
   return queue[svc];
 }
+let halt = new AbortController();
+const stop = () => halt.abort();
+const resume = () => { halt = new AbortController(); };
 async function get(url, opts, ms) {
-  const c = new AbortController(), t = setTimeout(() => c.abort(), ms || TIMEOUT);
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms || TIMEOUT), cut = () => c.abort(), sig = halt.signal;
+  if (sig.aborted) { clearTimeout(t); const e = new Error('stopped'); e.refused = true; throw e; }
+  sig.addEventListener('abort', cut, { once: true });
   try {
     const r = await fetch(url, Object.assign({ signal: c.signal }, opts));
     if (r.status === 429 || r.status === 403) { const e = new Error('refused (' + r.status + ')'); e.refused = true; throw e; }
     if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
     if (r.status === 204) return '';
-    return await r.text();
-  } finally { clearTimeout(t); }
+    return (await r.text()) || '\n';        // only 204 means "nothing there"; an empty 200 is a fault
+  } catch (e) {
+    if (sig.aborted) { const s = new Error('stopped'); s.refused = true; throw s; }
+    throw e;
+  } finally { clearTimeout(t); sig.removeEventListener('abort', cut); }
 }
 // try each host in turn, skipping ones that failed in the last 10 minutes.
 // A refusal (rate limit / block) stops: we do not hop mirrors to dodge it.
@@ -106,7 +114,8 @@ function parsePosition(line) {
     else {
       timed = v.length > 10;
       const ms = Date.parse(timed ? v.replace(' ', 'T').replace(/Z?$/i, 'Z') : v + 'T00:00:00Z');
-      if (isNaN(ms)) return null;
+      // 30 February must be refused, not rolled into March
+      if (isNaN(ms) || new Date(ms).toISOString().slice(0, 10) !== v.slice(0, 10)) return null;
       jd = ms / 86400000 + 2440587.5;
     }
     s = s.slice(0, d.index);
@@ -124,7 +133,7 @@ function parsePosition(line) {
 const coFromGaia = id => 'coG-' + BigInt(id).toString(36).toUpperCase();
 const coFromAsteroid = n => 'coA-' + n;
 function parseCo(s) {
-  let m = s.trim().match(/^co[-_ ]?g[-_ ]?([0-9a-z]{1,13})$/i);
+  let m = s.trim().match(/^co[-_ ]?g[-_ ]([0-9a-z]{1,13})$/i);      // needs the dash: 'Cogshall' is a name
   if (m) {
     let v = 0n;
     for (const ch of m[1].toLowerCase()) v = v * 36n + BigInt(parseInt(ch, 36));
@@ -172,9 +181,23 @@ async function vizQuery(source, params) {
   });
 }
 const cone = (pos, radius, cols) => ({ '-c': `${fix(pos.ra)} ${pos.dec >= 0 ? '+' : ''}${fix(pos.dec)}`, '-c.rs': radius, '-out': cols, '-sort': '_r', '-out.max': 200 });
-async function vsxCone(pos, rad) {
+async function vsxAt(pos, rad) {
   const r = await vizQuery('B/vsx/vsx', Object.assign(cone(pos, rad, 'Name,Type,Period'), { '-out.add': '_RAJ,_DEJ' }));
   return { host: r.host, hits: nearest(r.data, pos, '_RAJ2000', '_DEJ2000').filter(x => x.sep <= rad + 1).map(x => ({ name: x.Name, info: [x.Type, x.Period && 'P=' + x.Period + ' d'].filter(Boolean).join(', '), sep: x.sep })) };
+}
+// VSX lists positions for J2000, so a fast star given at another date is looked up where it was then
+async function vsxCone(pos, rad) {
+  const first = await vsxAt(pos, rad);
+  if (first.hits.length) return first;
+  const fast = await vizQuery('I/355/gaiadr3', Object.assign(cone(pos, rad + 300, 'RA_ICRS,DE_ICRS,pmRA,pmDE'), { PM: '>500' }));
+  for (const s of fast.data) {
+    const ra = num(s.RA_ICRS), dec = num(s.DE_ICRS), pa = num(s.pmRA) || 0, pd = num(s.pmDE) || 0;
+    if (moved(pos, ra, dec, pa, pd, 2016) > rad) continue;
+    const old = { ra: ra - 16 * pa / 3.6e6 / Math.cos(dec * Math.PI / 180), dec: dec - 16 * pd / 3.6e6, jd: null };
+    const r = await vsxAt(old, rad);
+    if (r.hits.length) return r;
+  }
+  return first;
 }
 async function gaiaCone(pos, rad) {
   const r = await vizQuery('I/355/gaiadr3', cone(pos, rad + WIDE, 'Source,RA_ICRS,DE_ICRS,pmRA,pmDE,Gmag,Plx,_r'));
@@ -223,12 +246,14 @@ async function alerce(pos, rad) {
 async function tnsCone(pos, rad) {
   const r = await failover('tns', async h => {
     const j = JSON.parse(await get(h, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ra: Number(fix(pos.ra)), dec: Number(fix(pos.dec)) }) }, 30000));
+    // the rate limit arrives as an ordinary page saying 429
+    if (j.id_code === 429) { const e = new Error('too many requests just now; try again in a minute'); e.refused = true; throw e; }
     // a match comes back with object_data and no status code; only an empty answer carries id_code
     if (!j.object_data && j.id_code !== 200) throw new Error('unexpected reply');
     return j.object_data ? [j.object_data] : [];
   });
   const hits = r.data.map(o => ({ name: (o.name_prefix || '') + ' ' + o.objname, info: list(o.object_type && o.object_type.name, o.discoverydate && 'found ' + String(o.discoverydate).slice(0, 10), o.discoverer), sep: sepArcsec(pos.ra, pos.dec, Number(o.radeg), Number(o.decdeg)) }));
-  return { host: 'TNS via ' + r.host, hits: hits.filter(h => h.sep <= rad) };
+  return { host: 'TNS via ' + r.host + (rad > 3 ? ', searched within about 3″ only' : ''), hits: hits.filter(h => h.sep <= rad) };
 }
 // through our own relay: these services do not let a web page read them
 async function viaRelay(params) {
@@ -345,7 +370,7 @@ let loading = null;
 async function builtIn(text) {
   if (!g.NAMES) return null;
   if (!g.NAMES.ready()) {
-    loading = loading || get('names.json?v=12', undefined, 20000).then(t => g.NAMES.load(JSON.parse(t))).catch(() => { loading = null; });
+    loading = loading || get('names.json?v=13', undefined, 20000).then(t => g.NAMES.load(JSON.parse(t))).catch(() => { loading = null; });
     await loading;
   }
   const h = g.NAMES.find(text);
@@ -353,7 +378,7 @@ async function builtIn(text) {
 }
 // name lookup at NED or the Exoplanet Archive, through our relay
 const nameAt = (s, name) => oneRelay({ s, name }).then(r => (r.data.length ? { row: r.data[0] } : {}), e => (/HTTP 400/.test(e.message) ? {} : { failed: true }));   // 400: relay without name lookup yet
-const PLANETISH = /[0-9a-z][ -][b-i]$|^(kepler|k2|toi|wasp|hat-p|hats|trappist|tres|xo|corot|kelt|ngts|qatar|hd|gj|lhs|toi)[ -]?\d/i;
+const PLANETISH = /[0-9A-Za-z][ -][b-i]$|^(kepler|k2|toi|wasp|hat-p|hats|trappist|tres|xo|corot|kelt|ngts|qatar|hd|gj|lhs|toi)[ -]?\d/i;
 async function simbadNames(main) {
   const q = `SELECT i.id FROM ident AS i JOIN ident AS k ON k.oidref=i.oidref WHERE k.id='${main.replace(/'/g, "''")}'`;
   const r = await failover('simbad', async h => parseJSONTable(await get(h, { method: 'POST', body: new URLSearchParams({ request: 'doQuery', lang: 'adql', format: 'json', query: q }) })));
@@ -428,7 +453,8 @@ async function lookup(text) {
   if (z) {
     const id = t.slice(0, 3).toUpperCase() + t.slice(3).toLowerCase();
     const r = await failover('alerce', async h => JSON.parse(await get(h + '?' + new URLSearchParams({ oid: id, count: 'false' }), undefined, 30000)));
-    const o = (r.data.items || []).find(x => x.oid === id);
+    if (!Array.isArray(r.data.items)) throw new Error('ALeRCE: unexpected reply');
+    const o = r.data.items.find(x => x.oid === id);
     return o ? { pos: { ra: o.meanra, dec: o.meandec, jd: null }, label: id } : null;
   }
   const gm = t.match(/^gaia\s*(dr3)\s+(\d{5,19})$/i);
@@ -453,7 +479,7 @@ async function lookup(text) {
     }
   } catch (e) { errors.push('SIMBAD'); }
   const found = (row, label) => ({ pos: { ra: num(row.ra), dec: num(row.dec), jd: null }, label });
-  if (PLANETISH.test(t)) {
+  if (PLANETISH.test(t) && !/[ \d][A-D]$/.test(t)) {
     const x = await nameAt('exo', t);
     if (x.row) return found(x.row, x.row.pl_name.toLowerCase() === t.toLowerCase() ? x.row.pl_name : x.row.hostname + ' (planet host)');
     if (x.failed) errors.push('Exoplanet Archive');
@@ -469,6 +495,6 @@ async function lookup(text) {
   if (errors.length) throw new Error(errors.join(', ') + ' did not answer');
   return null;
 }
-g.CO = { fromJName, fromGalactic, coU, setRegistry, findCo, SOURCES, checkSource, verdict, resolve, parsePosition, parseCo, coFromGaia, coFromAsteroid, parseTSV, sepArcsec, MAXROWS };
+g.CO = { stop, resume, fromJName, fromGalactic, coU, setRegistry, findCo, SOURCES, checkSource, verdict, resolve, parsePosition, parseCo, coFromGaia, coFromAsteroid, parseTSV, sepArcsec, MAXROWS };
 if (typeof module !== 'undefined') module.exports = g.CO;
 })(typeof window !== 'undefined' ? window : globalThis);

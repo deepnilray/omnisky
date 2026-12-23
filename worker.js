@@ -9,6 +9,8 @@ const PER_IP = 30;      // new-object requests per address per hour (soft, per s
 const SIMBAD = ['https://simbad.idia.ac.za/simbad/sim-tap/sync', 'https://simbad.cfa.harvard.edu/simbad/sim-tap/sync'];
 const VIZIER = ['https://vizier.cfa.harvard.edu', 'https://vizier.idia.ac.za'];
 const hits = new Map();
+const used = new Map();                       // relay requests per address this hour (soft, per server instance)
+const RELAY_PER_IP = 1500;
 let ready = false;
 
 export const key = s => String(s).replace(/\s+/g, ' ').trim().replace(/^NAME /, '');
@@ -141,9 +143,9 @@ async function number(db, kind, id, ip) {
 // Relay for archives that send no CORS header. Only these fixed queries can be run.
 const RELAY = {
   dr4: { url: 'https://gea.esac.esa.int/tap-server/tap/sync', ra: 'ra', dec: 'dec', frame: 'ICRS',
-    sql: 'SELECT TOP 100 source_id, ra, dec, pmra, pmdec, phot_g_mean_mag, parallax FROM gaiadr4.gaia_source', id: 'source_id' },
+    sql: 'SELECT TOP 100 source_id, ra, dec, pmra, pmdec, phot_g_mean_mag, parallax FROM gaiadr4.gaia_source', id: 'source_id', near: true },
   ned: { url: 'https://ned.ipac.caltech.edu/tap/sync', ra: 'ra', dec: 'dec', frame: 'J2000',
-    sql: 'SELECT TOP 100 prefname, ra, dec, prefphytype, z FROM objdir' },
+    sql: 'SELECT TOP 100 prefname, ra, dec, prefphytype, z FROM objdir', near: true },
   exo: { url: 'https://exoplanetarchive.ipac.caltech.edu/TAP/sync', ra: 'ra', dec: 'dec', box: true,
     sql: 'select pl_name, hostname, ra, dec, sy_pmra, sy_pmdec, disc_year from pscomppars' }
 };
@@ -159,8 +161,9 @@ export function csv(text) {
     else cell += c;
   }
   if (cell || row.length) { row.push(cell); rows.push(row); }
-  if (!rows.length || rows[0].length < 3) throw new Error('unexpected reply');   // error pages are XML or HTML
+  if (!rows.length || !['ra', 'dec'].every(k => rows[0].some(h => h.trim().toLowerCase() === k))) throw new Error('unexpected reply');   // error pages are XML or HTML
   const head = rows.shift().map(h => h.trim().toLowerCase());
+  if (rows.some(r => r.length !== head.length && r.join('').trim())) throw new Error('cut-off reply');
   return rows.filter(r => r.length === head.length).map(r => Object.fromEntries(head.map((h, i) => [h, r[i].trim()])));
 }
 // a square around the circle; the page filters by true separation
@@ -210,6 +213,10 @@ export async function relay(p) {
     where = s.box ? box(ra, dec, r / 3600)    // this archive's firewall refuses the geometry functions
       : `CONTAINS(POINT('${s.frame}',${s.ra},${s.dec}),CIRCLE('${s.frame}',${ra.toFixed(7)},${dec.toFixed(7)},${(r / 3600).toFixed(7)}))=1`;
   }
+  if (s.near && id === null) {
+    const c = `POINT('${s.frame}',${Number(p.get('ra')).toFixed(7)},${Number(p.get('dec')).toFixed(7)})`;
+    return tap(s.url, `${s.sql.replace(' FROM ', `, DISTANCE(POINT('${s.frame}',${s.ra},${s.dec}),${c}) AS sepd FROM `)} WHERE ${where} ORDER BY sepd`);
+  }
   return tap(s.url, `${s.sql} WHERE ${where}`);
 }
 
@@ -223,6 +230,10 @@ export default {
     if (origin && !ALLOWED.includes(origin)) return out(403, { error: 'wrong origin' });
     if (url.pathname === '/relay') {
       if (!ALLOWED.includes(origin)) return out(403, { error: 'wrong origin' });
+      const ip = req.headers.get('CF-Connecting-IP') || '', hour = Math.floor(Date.now() / 3600000), u = used.get(ip);
+      if (u && u.hour === hour && u.n >= RELAY_PER_IP) return out(429, { error: 'too many requests this hour' });
+      if (used.size > 5000) used.clear();
+      used.set(ip, { hour, n: u && u.hour === hour ? u.n + 1 : 1 });
       try { const d = await relay(url.searchParams); return d ? out(200, d) : out(400, { error: 'bad request' }); }
       catch (e) { return out(502, { error: 'the archive did not answer' }); }
     }

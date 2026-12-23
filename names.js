@@ -28,6 +28,8 @@ function find(text) {
   const i = map.get(norm(text));
   if (i === undefined) return null;
   const [label, ra, dec] = rows[i];
+  const part = String(text).trim().match(/[ \d]([A-D])$/);      // capital letter: a companion star
+  if (part && / [b-i]$/.test(label)) return null;
   return { label, ra, dec };
 }
 // closest listed names to a misspelt one (at most two letters wrong)

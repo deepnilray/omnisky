@@ -86,7 +86,7 @@ async function run() {
   const site = $('site').value.trim().toUpperCase() || '500';
   if (!/^[A-Z0-9]{3}$/.test(site)) { $('msg').textContent = 'The observatory code must be three letters or digits, for example 500.'; return; }
   $('site').value = site;
-  running = true; stopped = false; $('stop').hidden = lines.length < 2; $('summary').innerHTML = ''; $('go').disabled = true; $('csv').hidden = true; report = [];
+  running = true; stopped = false; CO.resume(); $('stop').hidden = lines.length < 2; $('summary').innerHTML = ''; $('go').disabled = true; $('csv').hidden = true; report = [];
   await ready;
   const rad = Number($('rad').value);
   history.replaceState(null, '', lines.length === 1 ? '?q=' + encodeURIComponent(lines[0]) : location.pathname);
@@ -117,7 +117,7 @@ function download() {
   const rows = report.filter(Boolean);
   const keys = [...new Set(rows.flatMap(Object.keys))];
   // prefix cells that a spreadsheet would read as a formula
-  const q = v => { let s = String(v == null ? '' : v); if (/^[=+@\t\r]/.test(s) || /^-(?![\d.])/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+  const q = v => { let s = String(v == null ? '' : v); if (/^[=+@\t\r]/.test(s) || /^-(?!\d*\.?\d+$)/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
   const csv = [keys.map(q).join(','), ...rows.map(r => keys.map(k => q(r[k])).join(','))].join('\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' }));
@@ -128,7 +128,7 @@ const ready = fetch('registry.json').then(r => r.json()).then(CO.setRegistry).ca
 $('form').onsubmit = e => { e.preventDefault(); run(); };
 $('in').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); run(); } };
 $('csv').onclick = download;
-$('stop').onclick = () => { stopped = true; $('stop').disabled = true; $('msg').textContent = 'Stopping after the current lines…'; };
+$('stop').onclick = () => { stopped = true; CO.stop(); $('stop').disabled = true; $('msg').textContent = 'Stopping after the current lines…'; };
 document.querySelector('.examples').onclick = e => { if (e.target.tagName === 'BUTTON' && !running) { $('in').value = e.target.textContent; run(); } };
 $('out').onclick = async e => {
   const b = e.target.closest('[data-copy]');
