@@ -41,3 +41,4 @@ details{margin-top:.6rem;overflow-wrap:anywhere}summary{cursor:pointer;color:var
 .about p{margin:0;font-size:.92rem;color:var(--dim)}
 footer{padding-bottom:2rem}
 @media(max-width:34rem){.sky{width:96px;height:96px}#go{width:100%}}
+.lead{max-width:40rem;margin:0 auto 1.25rem;text-align:center;color:var(--dim)}

@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OmniSky — is my object already known?</title>
+<title>OmniSky — check before you claim</title>
 <meta name="description" content="Type a name, ID or position. OmniSky asks SIMBAD, VSX, Gaia DR3 and SkyBoT at once and tells you what is already known there.">
-<meta property="og:title" content="OmniSky — is my object already known?">
+<meta property="og:title" content="OmniSky — check before you claim">
 <meta property="og:description" content="Object Mapping and Identification for the Sky.">
 <meta property="og:url" content="https://omnisky.tech/">
 <meta name="theme-color" content="#0b1020">
@@ -15,7 +15,8 @@
   <p class="full"><b>O</b>bject <b>M</b>apping a<b>n</b>d <b>I</b>dentification for the <b>Sky</b></p>
 </header>
 <main>
-<h1>Is my object already known?</h1>
+<h1>Check before you claim.</h1>
+<p class="lead">Found something in the sky? Paste up to 200 candidates and see what SIMBAD, VSX, Gaia DR3 and the asteroid catalogue already have there, with a dated report to keep.</p>
 <form id="form" class="panel">
   <label class="sr" for="in">Names, IDs or positions, one per line</label>
   <textarea id="in" rows="2" placeholder="A name, ID or position — e.g. Vega, Ceres, 279.23473 38.78369" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
@@ -30,7 +31,9 @@
 <div class="bar"><span id="msg" role="status"></span><button id="csv" type="button" hidden>Download report (CSV)</button></div>
 <div id="out" aria-live="polite"></div>
 <section class="about">
-  <div><h2>One question, four archives</h2><p>SIMBAD, the VSX variable star index, Gaia DR3 and the SkyBoT asteroid service are asked at once, with mirrors to fall back on. An archive that does not answer is shown as such, never as “no match”.</p></div>
+  <div><h2>One paste, not four websites</h2><p>SIMBAD, the VSX variable star index, Gaia DR3 and, for positions with a date and time, the SkyBoT asteroid service are asked together, for a whole list at once.</p></div>
+  <div><h2>An outage is never “no match”</h2><p>If an archive is down, OmniSky says so and tries its mirrors, so silence from a server is not mistaken for a discovery.</p></div>
+  <div><h2>Keep the evidence</h2><p>Download a report with each verdict, the server that answered, the search radius and the time of the check.</p></div>
   <div><h2>A number that stays</h2><p><code>co1</code>–<code>co110</code> are the Messier objects. Any other object found by name gets the next number once an archive confirms it, and keeps it under all its names.</p></div>
   <div><h2>Read before you claim</h2><p>“No match” never proves an object is new: check TNS, the MPC and the literature. TNS is not checked here. Without a date, positions are compared at epochs 2000 and 2016. Variables with very large proper motion may be missed in VSX.</p></div>
 </section>
