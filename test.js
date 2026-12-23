@@ -1,0 +1,13 @@
+const CO=require('./core.js'), a=require('assert');
+a.strictEqual(CO.parsePosition('279.23473 38.78369').ra,279.23473);
+a(Math.abs(CO.parsePosition('18:36:56.3 +38:47:01').ra-279.2346)<1e-3);
+a(CO.parsePosition('10 20 2026-12-01T18:30').jd>2461000);
+a.strictEqual(CO.parsePosition('Vega'),null); a.strictEqual(CO.parsePosition('400 0'),null);
+const id='2097994370969520640'; a.strictEqual(CO.parseCo(CO.coFromGaia(id)).gaia,id);
+a.strictEqual(CO.parseCo('coA-433').asteroid,'433');
+a.throws(()=>CO.parseTSV('<html>busy</html>'));
+const none=[{status:'none'},{status:'failed'},{status:'none'},{status:'none'}];
+a.strictEqual(CO.verdict(none),'Incomplete: retry (VSX did not answer)');
+a(CO.parsePosition('05h35m17s -05d23m28s')); a.strictEqual(CO.parsePosition('10 20 2026-12-01 18:30').timed,true);
+a.strictEqual(CO.parsePosition('10 20 2026-12-01').timed,false);
+console.log('ok');

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OmniSky — is my object already known?</title>
+<meta name="description" content="Type a name, ID or position. OmniSky asks SIMBAD, VSX, Gaia DR3 and SkyBoT at once and tells you what is already known there.">
+<meta property="og:title" content="OmniSky — is my object already known?">
+<meta property="og:description" content="Object Mapping and Identification for the Sky.">
+<meta property="og:url" content="https://omnisky.tech/">
+<meta name="theme-color" content="#0b1020">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header>
+  <a class="brand" href="./"><img src="icon.svg" alt="" width="36" height="36">OmniSky</a>
+  <p class="full"><b>O</b>bject <b>M</b>apping a<b>n</b>d <b>I</b>dentification for the <b>Sky</b></p>
+</header>
+<main>
+<h1>Is my object already known?</h1>
+<form id="form" class="panel">
+  <label class="sr" for="in">Names, IDs or positions, one per line</label>
+  <textarea id="in" rows="2" placeholder="A name, ID or position — e.g. Vega, Ceres, 279.23473 38.78369" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+  <div class="controls">
+    <label>Radius <select id="rad"><option>2</option><option selected>5</option><option>15</option><option>30</option></select> ″</label>
+    <label title="MPC observatory code; 500 is the Earth's centre">Observatory <input id="site" value="500" size="3" maxlength="3"></label>
+    <button id="go">Check</button>
+  </div>
+  <p class="hint">Enter checks. Shift+Enter adds a line (up to 200). For asteroids at a position add the date and time in UT: <code>ra dec 2026-12-01T18:30</code>.</p>
+  <p class="chips">Try: <button type="button">Vega</button><button type="button">Ceres</button><button type="button">RR Lyr</button><button type="button">M31</button><button type="button">co45</button><button type="button">83.82208 -5.39111</button></p>
+</form>
+<div class="bar"><span id="msg" role="status"></span><button id="csv" type="button" hidden>Download report (CSV)</button></div>
+<div id="out" aria-live="polite"></div>
+<section class="about">
+  <div><h2>One question, four archives</h2><p>SIMBAD, the VSX variable star index, Gaia DR3 and the SkyBoT asteroid service are asked at once, with mirrors to fall back on. An archive that does not answer is shown as such, never as “no match”.</p></div>
+  <div><h2>A number that stays</h2><p><code>co1</code>–<code>co110</code> are the Messier objects. Any other object found by name gets the next number once an archive confirms it, and keeps it under all its names.</p></div>
+  <div><h2>Read before you claim</h2><p>“No match” never proves an object is new: check TNS, the MPC and the literature. TNS is not checked here. Without a date, positions are compared at epochs 2000 and 2016. Variables with very large proper motion may be missed in VSX.</p></div>
+</section>
+</main>
+<footer>
+  <p>Data: SIMBAD, VizieR, VSX (AAVSO) and sky images from CDS, Strasbourg (DSS2); Gaia: ESA/Gaia/DPAC; SkyBoT and SsODNet: IMCCE. Free and non-commercial, with no ads.</p>
+  <p>Your entries go from your browser straight to these services. Names that are found also go to the co numbering service (on Cloudflare), which saves the object, not who asked.</p>
+</footer>
+<script src="core.js"></script><script src="app.js"></script>
+</body></html>

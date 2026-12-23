@@ -1,0 +1,331 @@
+// co — "is my object already known?"  Pure logic; no DOM.
+(function (g) {
+'use strict';
+const HOSTS = {
+  simbad: ['https://simbad.idia.ac.za/simbad/sim-tap/sync', 'https://simbad.cfa.harvard.edu/simbad/sim-tap/sync', 'https://simbad.cds.unistra.fr/simbad/sim-tap/sync'],
+  vizier: ['https://vizier.cfa.harvard.edu', 'https://vizier.idia.ac.za', 'https://vizier.iucaa.in', 'https://vizier.cds.unistra.fr'],
+  skybot: ['https://ssp.imcce.fr/webservices/skybot/api/conesearch.php'],
+  quaero: ['https://api.ssodnet.imcce.fr/quaero/1/sso/']
+};
+const TIMEOUT = 15000, GAP = 400, MAXROWS = 200, COOL = 600000;
+const last = {}, queue = {}, down = {};
+// at most one request start per GAP ms for each service
+function slot(svc) {
+  queue[svc] = (queue[svc] || Promise.resolve()).then(async () => {
+    const wait = (last[svc] || 0) + GAP - Date.now();
+    if (wait > 0) await new Promise(r => setTimeout(r, wait));
+    last[svc] = Date.now();
+  });
+  return queue[svc];
+}
+async function get(url, opts, ms) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms || TIMEOUT);
+  try {
+    const r = await fetch(url, Object.assign({ signal: c.signal }, opts));
+    if (r.status === 429 || r.status === 403) { const e = new Error('refused (' + r.status + ')'); e.refused = true; throw e; }
+    if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+    if (r.status === 204) return '';
+    return await r.text();
+  } finally { clearTimeout(t); }
+}
+// try each host in turn, skipping ones that failed in the last 10 minutes.
+// A refusal (rate limit / block) stops: we do not hop mirrors to dodge it.
+async function failover(svc, fn) {
+  const errors = [];
+  let hosts = HOSTS[svc].filter(h => !(down[h] > Date.now()));
+  if (!hosts.length) hosts = HOSTS[svc];
+  for (const host of hosts) {
+    await slot(svc);
+    try { const data = await fn(host); delete down[host]; return { data, host: new URL(host).host }; }
+    catch (e) {
+      errors.push(new URL(host).host + ': ' + (e.name === 'AbortError' ? 'timed out' : e.message));
+      if (e.refused) break;
+      if (e.status !== 404) down[host] = Date.now() + COOL;
+    }
+  }
+  throw new Error(errors.join('; '));
+}
+function parseJSONTable(text) {
+  const j = JSON.parse(text);           // non-JSON (VOTable error page) throws -> "didn't answer"
+  if (!j.metadata || !Array.isArray(j.data)) throw new Error('unexpected reply');
+  const names = j.metadata.map(m => m.name);
+  return j.data.map(row => Object.fromEntries(names.map((n, i) => [n, row[i]])));
+}
+// VizieR asu-tsv. A valid reply carries "#INFO" lines and a "#RESOURCE" line.
+function parseTSV(text) {
+  if (!/#INFO/.test(text) || !/^#RESOURCE=/m.test(text)) throw new Error('unexpected reply');
+  if (/#INFO\s+(QUERY_STATUS\s*=\s*)?ERROR|#\*\*\*\*/i.test(text) || /#INFO\s+Error=/i.test(text)) throw new Error('server reported an error');
+  const lines = text.split('\n').filter(l => l.trim() && !l.startsWith('#'));
+  if (!lines.length) return [];
+  const head = lines[0].split('\t');
+  const start = lines.findIndex(l => /^[-\t ]+$/.test(l));
+  if (start < 0) throw new Error('unexpected reply');
+  return lines.slice(start + 1).map(l => { const c = l.split('\t'); return Object.fromEntries(head.map((h, i) => [h, (c[i] || '').trim()])); });
+}
+const num = v => (v === null || v === undefined || v === '' ? NaN : Number(v));
+function sepArcsec(ra1, d1, ra2, d2) {
+  const R = Math.PI / 180;
+  const a = Math.sin((d2 - d1) * R / 2) ** 2 + Math.cos(d1 * R) * Math.cos(d2 * R) * Math.sin((ra2 - ra1) * R / 2) ** 2;
+  return 2 * Math.asin(Math.min(1, Math.sqrt(a))) / R * 3600;
+}
+function sexa(s, isRA) {
+  const m = s.trim().match(/^([+-])?(\d{1,3})[: ](\d{1,2})[: ](\d{1,2}(\.\d+)?)$/);
+  if (!m) return NaN;
+  if (+m[3] >= 60 || +m[4] >= 60) return NaN;
+  const v = (+m[2] + m[3] / 60 + m[4] / 3600) * (m[1] === '-' ? -1 : 1);
+  return isRA ? (m[1] ? NaN : v * 15) : v;
+}
+// "ra dec [date]" in degrees or sexagesimal; date = YYYY-MM-DD[ HH:MM[:SS]] (UT) or JD
+function parsePosition(line) {
+  let s = line.trim().replace(/\u2212/g, '-'), jd = null, timed = false;
+  const d = s.match(/[,; \t]+(\d{4}-\d\d-\d\d([T ]\d\d:\d\d(:\d\d(\.\d+)?)?Z?)?|JD ?24\d{5}(\.\d+)?)$/i);
+  if (d) {
+    const v = d[1];
+    if (/^JD/i.test(v)) { jd = parseFloat(v.replace(/^JD ?/i, '')); timed = true; }
+    else {
+      timed = v.length > 10;
+      const ms = Date.parse(timed ? v.replace(' ', 'T').replace(/Z?$/i, 'Z') : v + 'T00:00:00Z');
+      if (isNaN(ms)) return null;
+      jd = ms / 86400000 + 2440587.5;
+    }
+    s = s.slice(0, d.index);
+  }
+  s = s.replace(/^coU\s*J(\d\d)(\d\d)(\d\d(?:\.\d+)?)([+-]\d\d)(\d\d)(\d\d(?:\.\d+)?)$/i, '$1:$2:$3 $4:$5:$6');
+  s = s.replace(/(\d)\s*[hd°]\s*(\d{1,2})\s*[m'′]\s*(\d{1,2}(?:\.\d+)?)\s*[s"″]?/gi, '$1:$2:$3');
+  let ra, dec, p;
+  if ((p = s.match(/^(\d+(?:\.\d+)?)[,; \t]+([+-]?\d+(?:\.\d+)?)$/))) { ra = +p[1]; dec = +p[2]; }
+  else if ((p = s.match(/^(\d{1,2}[: ]\d{1,2}[: ]\d{1,2}(?:\.\d+)?)[,; \t]+([+-]?\d{1,2}[: ]\d{1,2}[: ]\d{1,2}(?:\.\d+)?)$/))) { ra = sexa(p[1], true); dec = sexa(p[2], false); }
+  else return null;
+  if (!(ra >= 0 && ra < 360 && dec >= -90 && dec <= 90)) return null;
+  return { ra, dec, jd, timed };
+}
+// co IDs: derived from catalogue numbers, so nothing has to be stored
+const coFromGaia = id => 'coG-' + BigInt(id).toString(36).toUpperCase();
+const coFromAsteroid = n => 'coA-' + n;
+function parseCo(s) {
+  let m = s.trim().match(/^co[-_ ]?g[-_ ]?([0-9a-z]{1,13})$/i);
+  if (m) {
+    let v = 0n;
+    for (const ch of m[1].toLowerCase()) v = v * 36n + BigInt(parseInt(ch, 36));
+    return { gaia: v.toString() };
+  }
+  m = s.trim().match(/^co[-_ ]?a[-_ ]?(\d{1,7})$/i);
+  return m ? { asteroid: m[1] } : null;
+}
+const nearest = (rows, pos, raK, deK) => rows.map(r => Object.assign(r, { sep: sepArcsec(pos.ra, pos.dec, num(r[raK]), num(r[deK])) })).sort((a, b) => a.sep - b.sep);
+const yearOf = jd => 2000 + (jd - 2451545) / 365.25;
+// Smallest separation between the input and a catalogue star moved to the plausible input epochs.
+// pm in mas/yr (RA component already times cos dec); ref = epoch of the catalogue position.
+function moved(pos, ra, dec, pmra, pmdec, ref) {
+  const epochs = pos.jd !== null ? [yearOf(pos.jd)] : [pos.epoch || 2000, 2000, 2016];
+  return Math.min(...epochs.map(y => {
+    const dt = y - ref, de = dec + (pmdec || 0) * dt / 3.6e6;
+    const r = ra + (pmra || 0) * dt / 3.6e6 / Math.cos(dec * Math.PI / 180);
+    return sepArcsec(pos.ra, pos.dec, r, de);
+  }));
+}
+const fix = v => Number(v).toFixed(7);
+const WIDE = 60; // extra arcsec searched so that fast stars are not lost before correction
+async function simbadCone(pos, rad) {
+  const c = `${fix(pos.ra)},${fix(pos.dec)}`;
+  const q = `SELECT TOP 200 main_id, otype, ra, dec, pmra, pmdec, coo_err_maj, DISTANCE(POINT('ICRS',ra,dec),POINT('ICRS',${c})) AS d FROM basic WHERE CONTAINS(POINT('ICRS',ra,dec),CIRCLE('ICRS',${c},${fix((rad + WIDE) / 3600)}))=1 OR (CONTAINS(POINT('ICRS',ra,dec),CIRCLE('ICRS',${c},${fix((rad + 300) / 3600)}))=1 AND (ABS(pmra)>500 OR ABS(pmdec)>500)) ORDER BY d`;
+  const r = await failover('simbad', async h => parseJSONTable(await get(h, { method: 'POST', body: new URLSearchParams({ request: 'doQuery', lang: 'adql', format: 'json', query: q }) })));
+  const hits = r.data.map(x => ({ name: x.main_id, info: 'type ' + x.otype + (x.coo_err_maj > 60000 ? ', position very uncertain' : ''), sep: moved(pos, x.ra, x.dec, x.pmra, x.pmdec, 2000) }));
+  return { host: r.host, hits: hits.filter(h => h.sep <= rad).sort((a, b) => a.sep - b.sep) };
+}
+function vizURL(host, params) { return host + '/viz-bin/asu-tsv?' + new URLSearchParams(params); }
+// An empty VizieR reply also appears when a mirror lacks the table, so each host must
+// first return rows for a position known to be occupied.
+const CANARY = { 'B/vsx/vsx': '279.2347 +38.7837', 'I/355/gaiadr3': '269.4485 +4.7394' };
+const proven = {};
+async function vizQuery(source, params) {
+  return failover('vizier', async h => {
+    const key = h + source;
+    if (!proven[key]) {
+      const t = parseTSV(await get(vizURL(h, { '-source': source, '-c': CANARY[source], '-c.rs': 120, '-out.max': 1 })));
+      if (!t.length) throw new Error('table ' + source + ' returned nothing for a known star');
+      proven[key] = true;
+    }
+    return parseTSV(await get(vizURL(h, Object.assign({ '-source': source }, params))));
+  });
+}
+const cone = (pos, radius, cols) => ({ '-c': `${fix(pos.ra)} ${pos.dec >= 0 ? '+' : ''}${fix(pos.dec)}`, '-c.rs': radius, '-out': cols, '-sort': '_r', '-out.max': 200 });
+async function vsxCone(pos, rad) {
+  const r = await vizQuery('B/vsx/vsx', Object.assign(cone(pos, rad, 'Name,Type,Period'), { '-out.add': '_RAJ,_DEJ' }));
+  return { host: r.host, hits: nearest(r.data, pos, '_RAJ2000', '_DEJ2000').filter(x => x.sep <= rad + 1).map(x => ({ name: x.Name, info: [x.Type, x.Period && 'P=' + x.Period + ' d'].filter(Boolean).join(', '), sep: x.sep })) };
+}
+async function gaiaCone(pos, rad) {
+  const r = await vizQuery('I/355/gaiadr3', cone(pos, rad + WIDE, 'Source,RA_ICRS,DE_ICRS,pmRA,pmDE,Gmag,Plx,_r'));
+  // second pass: stars fast enough to have left the first search circle
+  const fast = await vizQuery('I/355/gaiadr3', Object.assign(cone(pos, rad + 300, 'Source,RA_ICRS,DE_ICRS,pmRA,pmDE,Gmag,Plx,_r'), { PM: '>500' }));
+  const seen = new Set(r.data.map(x => x.Source));
+  const hits = r.data.concat(fast.data.filter(x => !seen.has(x.Source))).map(x => ({ name: 'Gaia DR3 ' + x.Source, co: coFromGaia(x.Source), info: ['G=' + x.Gmag, x.Plx && 'plx=' + x.Plx + ' mas'].filter(Boolean).join(', '),
+    sep: moved(pos, num(x.RA_ICRS), num(x.DE_ICRS), num(x.pmRA) || 0, num(x.pmDE) || 0, 2016) }));
+  return { host: r.host, hits: hits.filter(h => h.sep <= rad).sort((a, b) => a.sep - b.sep) };
+}
+async function skybotCone(pos, rad) {
+  if (pos.jd === null || !pos.timed) return { skipped: 'needs observation date and time (UT)' };
+  const p = new URLSearchParams({ '-ep': pos.jd.toFixed(6), '-ra': fix(pos.ra), '-dec': fix(pos.dec), '-rs': Math.max(rad, 60), '-mime': 'text', '-output': 'basic', '-observer': pos.site || '500', '-filter': '0', '-from': 'co-checker' });
+  const r = await failover('skybot', async h => {
+    const t = await get(h + '?' + p, undefined, 45000);  // HTTP 204 (empty) = nothing there
+    if (t === '' || /No solar system object was found/i.test(t)) return [];
+    if (!/#\s*Flag:\s*1/.test(t)) throw new Error('unexpected reply');
+    return t.split('\n').filter(l => l.trim() && !l.startsWith('#')).map(l => l.split('|').map(x => x.trim()));
+  });
+  const hits = r.data.map(c => ({ name: (c[0] && c[0] !== '-' ? '(' + c[0] + ') ' : '') + c[1], co: /^\d+$/.test(c[0]) ? coFromAsteroid(c[0]) : null, info: c[4] + (c[5] ? ', V=' + c[5] : ''),
+    sep: sepArcsec(pos.ra, pos.dec, sexa(c[2], true), sexa(c[3], false)) }));
+  return { host: r.host, hits: hits.sort((a, b) => a.sep - b.sep) };
+}
+const SOURCES = [['SIMBAD', simbadCone], ['VSX variables', vsxCone], ['Gaia DR3', gaiaCone], ['Asteroids (SkyBoT)', skybotCone]];
+
+// status: match | none | failed | skipped
+// Saved copies live in this browser only. They are shown when an archive fails.
+function store(key, value) {
+  try {
+    if (value === undefined) return JSON.parse(localStorage.getItem('co:' + key));
+    localStorage.setItem('co:' + key, JSON.stringify(value));
+  } catch (e) { return null; }           // storage blocked or full: carry on without it
+}
+async function checkSource(fn, pos, rad) {
+  const key = [fn.name, fix(pos.ra), fix(pos.dec), rad, pos.jd, pos.timed, pos.epoch, pos.site].join('|');
+  try {
+    const r = await fn(pos, rad);
+    if (r.skipped) return { status: 'skipped', note: r.skipped };
+    const out = r.hits.length ? { status: 'match', hits: r.hits, host: r.host } : { status: 'none', host: r.host };
+    store(key, Object.assign({ saved: new Date().toISOString().slice(0, 10) }, out));
+    return out;
+  } catch (e) {
+    const old = store(key);
+    // an old match is still worth showing; an old "no match" must never pass as a fresh one
+    if (old && old.status === 'match') return { status: 'match', hits: old.hits, host: 'saved copy from ' + old.saved };
+    return { status: 'failed', note: e.message + (old ? ' (no match when last checked, ' + old.saved + ')' : '') };
+  }
+}
+// Gaia alone does not make an object "known": almost every star is in Gaia.
+function verdict(res, rad) {
+  const [sim, vsx, gaia, ast] = res;
+  const found = [];
+  if (ast.status === 'match') found.push(ast.hits[0].sep <= (rad || 5) ? 'Asteroid at this position' : 'Asteroid within 60″: check it');
+  if (vsx.status === 'match') found.push('Known variable');
+  if (sim.status === 'match') found.push('In SIMBAD');
+  const dead = ['SIMBAD', 'VSX', 'Gaia', 'SkyBoT'].filter((n, i) => res[i].status === 'failed');
+  const tail = (dead.length ? ' (' + dead.join(', ') + ' did not answer)' : '') + (ast.status === 'skipped' ? ' (asteroids not checked)' : '');
+  if (found.length) return found.join(' + ') + tail;
+  if (dead.length) return 'Incomplete: retry' + tail;
+  return (gaia.status === 'match' ? 'Only in Gaia' : 'No match') + tail;
+}
+// asteroid / planet lookup by name or number; null = not found, throws = no answer
+async function sso(text) {
+  const t = text.trim().replace(/^\((\d+)\)\s*/, '$1');
+  const r = await failover('quaero', async h => {
+    if (/^\d{1,7}$/.test(t)) {
+      const j = JSON.parse(await get(h + 'search?' + new URLSearchParams({ q: '"' + t + '"', limit: 100 })));
+      if (!Array.isArray(j.data)) throw new Error('unexpected reply');
+      return j.data.find(o => String(o.title).startsWith('(' + t + ') ')) || null;
+    }
+    try {
+      const o = JSON.parse(await get(h + encodeURIComponent(t.replace(/ /g, '_'))));
+      if (!o || !o.name) throw new Error('unexpected reply');
+      return o;
+    } catch (e) { if (e.status === 404) return null; throw e; }
+  });
+  const o = r.data;
+  if (!o) return null;
+  const m = String(o.title || '').match(/^\((\d+)\)/);
+  return { asteroid: o, label: o.title || o.name, co: m ? coFromAsteroid(m[1]) : null, names: o.aliases || [], ask: m ? { kind: 'asteroid', id: m[1] } : null };
+}
+// Numbered list (co1, co2, ...). A number, once given, is never reused or changed.
+let REG = [];
+const key = s => s.toLowerCase().replace(/^name /, '').replace(/\s+/g, '');
+const setRegistry = list => { REG = list; };
+function findCo(names) {
+  const want = new Set(names.map(key));
+  return REG.find(e => want.has('co' + e.co) || e.names.concat(e.name).some(n => want.has(key(n)))) || null;
+}
+const fromEntry = e => {
+  const co = /^co/.test(e.co) ? e.co : 'co' + e.co;
+  if (e.ra === null) return { asteroid: {}, label: e.name, co, names: e.names };     // moving objects have no fixed position
+  return { pos: { ra: e.ra, dec: e.dec, jd: null }, label: e.name, co, names: e.names };
+};
+async function simbadNames(main) {
+  const q = `SELECT i.id FROM ident AS i JOIN ident AS k ON k.oidref=i.oidref WHERE k.id='${main.replace(/'/g, "''")}'`;
+  const r = await failover('simbad', async h => parseJSONTable(await get(h, { method: 'POST', body: new URLSearchParams({ request: 'doQuery', lang: 'adql', format: 'json', query: q }) })));
+  return r.data.map(x => x.id.replace(/\s+/g, ' '));
+}
+// Shared numbering service (co111 onwards). null = it has no such number.
+const NUMBERER = 'https://co-numbers.deepnilray2006.workers.dev';
+async function service(path, body) {
+  try { return JSON.parse(await get(NUMBERER + path, body && { method: 'POST', body: JSON.stringify(body) }, 25000)); }
+  catch (e) { if (e.status === 404) return null; throw e; }
+}
+// ask once per object per browser; a failure just leaves the object without a number for now
+async function addNumber(r) {
+  if (!r.ask || /^co\d/.test(r.co || '')) return r;
+  const k = 'num|' + r.ask.kind + '|' + r.ask.id;
+  let co = store(k);
+  if (!co) {
+    try { const e = await service('/number', r.ask); if (e) { co = e.co; store(k, co); } } catch (e) { /* try again next time */ }
+  }
+  if (co) r.co = co;
+  return r;
+}
+// provisional name for a position nobody has catalogued: made from the coordinates, stores nothing
+function coU(ra, dec) {
+  const sx = (v, scale) => { const t = Math.round(v * 3600 * scale); return [Math.floor(t / 3600 / scale), Math.floor(t / 60 / scale) % 60, (t % (60 * scale)) / scale]; };
+  const two = (n, d) => (n < 10 ? '0' : '') + n.toFixed(d || 0);
+  const a = sx(ra / 15, 100), b = sx(Math.abs(dec), 10);
+  return 'coU J' + two(a[0] % 24) + two(a[1]) + two(a[2], 2) + (dec < 0 ? '-' : '+') + two(b[0]) + two(b[1]) + two(b[2], 1);
+}
+// name / ID lookup, falling back to the last answer saved in this browser
+async function resolve(text) {
+  const listed = findCo([text]);
+  if (listed) return fromEntry(listed);          // works even with every archive down
+  const saved = 'name|' + text.trim().toLowerCase();
+  const n = text.trim().match(/^co\s*(\d{1,9})$/i);
+  try {
+    if (n) { const e = await service('/co/' + n[1]); if (!e) return null; const r = fromEntry(e); store(saved, r); return r; }
+    const r = await lookup(text);
+    if (r) { await addNumber(r); store(saved, r); }
+    return r;
+  } catch (e) {
+    const old = store(saved);
+    if (old) return old;
+    if (!n) {                       // archives down: the numbered list may still know this name
+      try { const known = await service('/find?' + new URLSearchParams({ q: text.trim() })); if (known) return fromEntry(known); } catch (x) { /* report the first failure */ }
+    }
+    throw e;
+  }
+}
+async function lookup(text) {
+  const t = text.trim(), co = parseCo(t);
+  const gm = t.match(/^gaia\s*(dr3)\s+(\d{5,19})$/i);
+  if ((co && co.gaia) || gm) {
+    const id = co ? co.gaia : gm[2];
+    const r = await vizQuery('I/355/gaiadr3', { Source: id, '-out': 'Source,RA_ICRS,DE_ICRS' });
+    if (!r.data.length) return null;
+    return { pos: { ra: num(r.data[0].RA_ICRS), dec: num(r.data[0].DE_ICRS), jd: null, epoch: 2016 }, label: 'Gaia DR3 ' + id, co: coFromGaia(id), ask: { kind: 'gaia', id } };
+  }
+  if (co && co.asteroid) return sso(co.asteroid);
+  const q = t.replace(/'/g, "''"), errors = [];
+  try {
+    const adql = `SELECT TOP 1 b.main_id, b.ra, b.dec FROM basic AS b JOIN ident AS i ON i.oidref=b.oid WHERE i.id IN ('${q}','NAME ${q}','* ${q}','V* ${q}') AND b.ra IS NOT NULL`;
+    const r = await failover('simbad', async h => parseJSONTable(await get(h, { method: 'POST', body: new URLSearchParams({ request: 'doQuery', lang: 'adql', format: 'json', query: adql }) })));
+    if (r.data.length) {
+      const main = r.data[0].main_id;
+      let names = [];
+      try { names = await simbadNames(main); } catch (e) { /* the position still works */ }
+      const hit = findCo(names.concat(main));
+      return { pos: { ra: r.data[0].ra, dec: r.data[0].dec, jd: null }, label: main, co: hit ? 'co' + hit.co : undefined, names, ask: { kind: 'sky', id: main.replace(/\s+/g, ' ') } };
+    }
+  } catch (e) { errors.push('SIMBAD'); }
+  try { const a = await sso(t); if (a) return a; } catch (e) { errors.push('SsODNet'); }
+  try {
+    const r = await vizQuery('B/vsx/vsx', { Name: '==' + t, '-out': 'Name', '-out.add': '_RAJ,_DEJ' });
+    if (r.data.length) return { pos: { ra: num(r.data[0]._RAJ2000), dec: num(r.data[0]._DEJ2000), jd: null }, label: r.data[0].Name, ask: { kind: 'vsx', id: r.data[0].Name } };
+  } catch (e) { errors.push('VSX'); }
+  if (errors.length) throw new Error(errors.join(', ') + ' did not answer');
+  return null;
+}
+g.CO = { coU, setRegistry, findCo, SOURCES, checkSource, verdict, resolve, parsePosition, parseCo, coFromGaia, coFromAsteroid, parseTSV, sepArcsec, MAXROWS };
+if (typeof module !== 'undefined') module.exports = g.CO;
+})(typeof window !== 'undefined' ? window : globalThis);

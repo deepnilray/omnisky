@@ -1,0 +1,175 @@
+// co numbering service: Cloudflare Worker + D1 (binding DB). Free plan.
+// A number is given only after an archive confirms the object, is never reused,
+// and one object keeps one number because all its identifiers point to it.
+const ORIGIN = 'https://deepnilray.github.io';
+const ALLOWED = [ORIGIN, 'https://omnisky.tech'];
+const REGISTRY = ORIGIN + '/co/registry.json';
+const DAILY = 300;      // new numbers per day, all visitors (protects the free write quota)
+const PER_IP = 30;      // new-object requests per address per hour (soft, per server instance)
+const SIMBAD = ['https://simbad.idia.ac.za/simbad/sim-tap/sync', 'https://simbad.cfa.harvard.edu/simbad/sim-tap/sync'];
+const VIZIER = ['https://vizier.cfa.harvard.edu', 'https://vizier.idia.ac.za'];
+const hits = new Map();
+let ready = false;
+
+export const key = s => String(s).replace(/\s+/g, ' ').trim().replace(/^NAME /, '');
+
+async function setup(db) {
+  if (ready) return;
+  await db.batch([
+    db.prepare('CREATE TABLE IF NOT EXISTS obj (co INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, ra REAL, dec REAL, names TEXT NOT NULL, created TEXT NOT NULL)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS alias (key TEXT PRIMARY KEY, co INTEGER NOT NULL) WITHOUT ROWID'),
+    db.prepare('CREATE INDEX IF NOT EXISTS alias_nocase ON alias (key COLLATE NOCASE)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS obj_created ON obj (created)')
+  ]);
+  if (!await db.prepare('SELECT 1 AS x FROM obj LIMIT 1').first()) {
+    const r = await fetch(REGISTRY);
+    if (!r.ok) throw new Error('registry ' + r.status);
+    const list = await r.json();
+    const objs = list.map(e => [e.co, e.name.replace(/\s+/g, ' '), e.ra, e.dec, JSON.stringify(e.names)]);
+    const al = list.flatMap(e => e.names.concat(e.name).map(n => ['s:' + key(n), e.co]));
+    await db.batch([
+      db.prepare("INSERT OR IGNORE INTO obj (co,name,ra,dec,names,created) SELECT value->>0, value->>1, value->>2, value->>3, value->>4, 'seed' FROM json_each(?)").bind(JSON.stringify(objs)),
+      db.prepare('INSERT OR IGNORE INTO alias (key,co) SELECT value->>0, value->>1 FROM json_each(?)').bind(JSON.stringify(al))
+    ]);
+  }
+  ready = true;
+}
+
+const entry = o => o && { co: 'co' + o.co, name: o.name, ra: o.ra, dec: o.dec, names: JSON.parse(o.names) };
+const byCo = async (db, n) => entry(await db.prepare('SELECT * FROM obj WHERE co=?').bind(n).first());
+async function byKeys(db, keys) {
+  const r = await db.prepare('SELECT co FROM alias WHERE key IN (SELECT value FROM json_each(?)) ORDER BY co LIMIT 1').bind(JSON.stringify(keys)).first();
+  return r ? byCo(db, r.co) : null;
+}
+
+// try each mirror; a refusal (403/429) stops, we do not hop mirrors to dodge it
+async function ask(urls, make) {
+  let last;
+  for (const u of urls) {
+    try {
+      const [url, opts] = make(u);
+      const r = await fetch(url, Object.assign({ signal: AbortSignal.timeout(8000) }, opts));
+      if (r.status === 403 || r.status === 429) { last = new Error('refused'); break; }
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.text();
+    } catch (e) { last = e; }
+  }
+  throw last;
+}
+async function adql(query) {
+  const t = await ask(SIMBAD, u => [u, { method: 'POST', body: new URLSearchParams({ request: 'doQuery', lang: 'adql', format: 'json', query }) }]);
+  const j = JSON.parse(t);
+  if (!Array.isArray(j.data)) throw new Error('unexpected reply');
+  return j.data;
+}
+// null = SIMBAD answered and has no such object; throws = no answer
+async function simbad(name) {
+  const q = name.replace(/'/g, "''");
+  const rows = await adql(`SELECT TOP 1 b.oid, b.main_id, b.ra, b.dec FROM basic AS b JOIN ident AS i ON i.oidref=b.oid WHERE i.id IN ('${q}','NAME ${q}','* ${q}','V* ${q}')`);
+  if (!rows.length) return null;
+  const [oid, main, ra, dec] = rows[0];
+  const names = (await adql(`SELECT TOP 100 id FROM ident WHERE oidref=${Number(oid)}`)).map(x => key(x[0]));
+  const m = key(main);
+  return { name: m, ra, dec, names, keys: [...new Set([m, ...names])].map(n => 's:' + n) };
+}
+async function vizier(source, params, width) {
+  const t = await ask(VIZIER, h => [h + '/viz-bin/asu-tsv?' + new URLSearchParams(Object.assign({ '-source': source }, params)), {}]);
+  if (!/^#RESOURCE=/m.test(t) || /#INFO\s+Error=|#\*\*\*\*/i.test(t)) throw new Error('unexpected reply');
+  const lines = t.split('\n').filter(l => l.trim() && !l.startsWith('#'));
+  const start = lines.findIndex(l => /^[-\t ]+$/.test(l));
+  return start < 0 ? null : (lines[start + 1] || '').split('\t').slice(0, width).map(x => x.trim()).filter(Boolean);
+}
+
+// returns { name, ra, dec, names, keys } for a confirmed object, else null
+export async function confirm(kind, id) {
+  if (kind === 'asteroid') {
+    const t = await ask(['https://api.ssodnet.imcce.fr/quaero/1/sso/'], h => [h + 'search?' + new URLSearchParams({ q: '"' + id + '"', limit: 100 }), {}]);
+    const o = (JSON.parse(t).data || []).find(x => String(x.title).startsWith('(' + id + ') '));
+    if (!o) return null;
+    return { name: o.title, ra: null, dec: null, names: (o.aliases || []).slice(0, 100), keys: ['a:' + id] };
+  }
+  if (kind === 'gaia') {
+    const s = await simbad('Gaia DR3 ' + id);       // if SIMBAD is down this throws: no number, so no duplicate
+    if (s) return s;
+    const c = await vizier('I/355/gaiadr3', { Source: id, '-out': 'Source,RA_ICRS,DE_ICRS' }, 3);
+    if (!c || c[0] !== id) return null;
+    const n = 'Gaia DR3 ' + id;
+    return { name: n, ra: Number(c[1]), dec: Number(c[2]), names: [n], keys: ['s:' + n] };
+  }
+  const s = await simbad(id);
+  if (s || kind !== 'vsx') return s;
+  const c = await vizier('B/vsx/vsx', { Name: '==' + id, '-out': 'Name', '-out.add': '_RAJ,_DEJ' }, 9);
+  if (!c || !c.includes(id)) return null;
+  const rest = c.filter(x => x !== id).map(Number);
+  return { name: id, ra: rest[0], dec: rest[1], names: [id], keys: ['s:' + key(id)] };
+}
+
+function valid(kind, id) {
+  if (typeof id !== 'string') return false;
+  if (kind === 'asteroid') return /^[1-9]\d{0,6}$/.test(id);
+  if (kind === 'gaia') return /^\d{5,19}$/.test(id);
+  return (kind === 'sky' || kind === 'vsx') && /^[\w .+\-*\[\]():'\/]{1,80}$/.test(id) && !id.includes('==');
+}
+
+async function number(db, kind, id, ip) {
+  if (kind === 'sky' || kind === 'vsx') id = key(id);
+  const first = kind === 'asteroid' ? 'a:' + id : kind === 'gaia' ? 's:Gaia DR3 ' + id : 's:' + id;
+  let found = await byKeys(db, [first]);
+  if (found) return [200, found];
+  const hour = Math.floor(Date.now() / 3600000), h = hits.get(ip);
+  if (h && h.hour === hour && h.n >= PER_IP) return [429, { error: 'too many new objects from your address this hour' }];
+  if (hits.size > 5000) hits.clear();
+  hits.set(ip, { hour, n: h && h.hour === hour ? h.n + 1 : 1 });
+  let o;
+  try { o = await confirm(kind, id); } catch (e) { return [503, { error: 'the archive did not answer, so no number was given' }]; }
+  if (!o) return [404, { error: 'not confirmed by the archive' }];
+  found = await byKeys(db, o.keys);
+  if (found) return [200, found];
+  const today = new Date().toISOString().slice(0, 10);
+  const c = await db.prepare('SELECT COUNT(*) AS n FROM obj WHERE created=?').bind(today).first();
+  if (c.n >= DAILY) return [429, { error: 'the daily limit for new numbers is reached' }];
+  try {
+    await db.batch([
+      db.prepare('INSERT INTO obj (name,ra,dec,names,created) VALUES (?,?,?,?,?)').bind(o.name, o.ra, o.dec, JSON.stringify(o.names), today),
+      db.prepare("INSERT INTO alias (key,co) SELECT value, (SELECT seq FROM sqlite_sequence WHERE name='obj') FROM json_each(?)").bind(JSON.stringify(o.keys))
+    ]);
+  } catch (e) { /* someone else numbered it at the same moment: read theirs */ }
+  found = await byKeys(db, o.keys);
+  return found ? [200, found] : [500, { error: 'could not save' }];
+}
+
+export default {
+  async fetch(req, env) {
+    const origin = req.headers.get('Origin');
+    const head = { 'Access-Control-Allow-Origin': ALLOWED.includes(origin) ? origin : ORIGIN, 'Vary': 'Origin', 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400', 'Content-Type': 'application/json' };
+    const out = (status, body) => new Response(JSON.stringify(body), { status, headers: head });
+    if (req.method === 'OPTIONS') return new Response(null, { headers: head });
+    const url = new URL(req.url);
+    if (origin && !ALLOWED.includes(origin)) return out(403, { error: 'wrong origin' });
+    try {
+      await setup(env.DB);
+      if (req.method === 'GET') {
+        const n = url.pathname.match(/^\/co\/(\d{1,9})$/);
+        let found = null;
+        if (n) found = await byCo(env.DB, Number(n[1]));
+        else if (url.pathname === '/find') {
+          const t = key(url.searchParams.get('q') || '').slice(0, 80);
+          const r = await env.DB.prepare('SELECT DISTINCT co FROM alias WHERE key COLLATE NOCASE IN (SELECT value FROM json_each(?)) LIMIT 2')
+            .bind(JSON.stringify(['s:' + t, 's:* ' + t, 's:V* ' + t])).all();
+          if (r.results.length === 1) found = await byCo(env.DB, r.results[0].co);
+        } else if (url.pathname === '/') {
+          return out(200, await env.DB.prepare('SELECT COUNT(*) AS objects, MAX(co) AS highest FROM obj').first());
+        }
+        return found ? out(200, found) : out(404, { error: 'not numbered' });
+      }
+      if (req.method === 'POST' && url.pathname === '/number' && ALLOWED.includes(origin)) {
+        const text = await req.text();
+        let b;
+        try { b = JSON.parse(text.slice(0, 500)); } catch (e) { return out(400, { error: 'bad request' }); }
+        if (!b || !valid(b.kind, b.id)) return out(400, { error: 'bad request' });
+        return out(...await number(env.DB, b.kind, b.id, req.headers.get('CF-Connecting-IP') || ''));
+      }
+      return out(404, { error: 'not found' });
+    } catch (e) { return out(500, { error: 'service error' }); }
+  }
+};
