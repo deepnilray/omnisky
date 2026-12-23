@@ -205,7 +205,8 @@ async function alerce(pos, rad) {
 async function tnsCone(pos, rad) {
   const r = await failover('tns', async h => {
     const j = JSON.parse(await get(h, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ra: Number(fix(pos.ra)), dec: Number(fix(pos.dec)) }) }, 30000));
-    if (j.id_code !== 200) throw new Error('unexpected reply');
+    // a match comes back with object_data and no status code; only an empty answer carries id_code
+    if (!j.object_data && j.id_code !== 200) throw new Error('unexpected reply');
     return j.object_data ? [j.object_data] : [];
   });
   const hits = r.data.map(o => ({ name: (o.name_prefix || '') + ' ' + o.objname, info: list(o.object_type && o.object_type.name, o.discoverydate && 'found ' + String(o.discoverydate).slice(0, 10), o.discoverer), sep: sepArcsec(pos.ra, pos.dec, Number(o.radeg), Number(o.decdeg)) }));
@@ -213,6 +214,14 @@ async function tnsCone(pos, rad) {
 }
 // through our own relay: these services do not let a web page read them
 async function viaRelay(params) {
+  // ESA's server often fails once and answers on the next try
+  let last;
+  for (let i = 0; i < 3; i++) {
+    try { return await oneRelay(params); } catch (e) { last = e; if (/HTTP 404|refused/.test(e.message)) break; }
+  }
+  throw last;
+}
+function oneRelay(params) {
   return failover('relay', async h => {
     const j = JSON.parse(await get(h + '?' + new URLSearchParams(params), undefined, 35000));
     if (!Array.isArray(j.rows)) throw new Error('unexpected reply');
