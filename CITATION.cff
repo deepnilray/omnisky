@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "If you use OmniSky in your work, please cite it as below."
+title: "OmniSky: Object Mapping and Identification for the Sky"
+type: software
+authors:
+  - family-names: Ray
+    given-names: Deepnil
+    orcid: "https://orcid.org/0000-0001-8779-0700"
+    affiliation: "The NoRCEL Institute UK"
+version: 1.0.0
+license: MIT
+url: "https://omnisky.tech"
+repository-code: "https://github.com/deepnilray/omnisky"
+abstract: "OmniSky (Object Mapping and Identification for the Sky) is a free web tool that identifies astronomical objects by name, catalogue ID or sky position. It queries archives including SIMBAD, VSX, Gaia, NED, the NASA Exoplanet Archive and the Transient Name Server, checks for asteroids when a date and time are given, and keeps a built-in name index for when an archive is down."
+keywords: [astronomy, cross-identification, variable stars, asteroids, transients, catalogues]

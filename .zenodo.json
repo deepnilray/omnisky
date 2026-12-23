@@ -1,0 +1,30 @@
+{
+  "title": "OmniSky: Object Mapping and Identification for the Sky",
+  "description": "OmniSky (Object Mapping and Identification for the Sky) is a free web tool that identifies astronomical objects by name, catalogue ID or sky position. It queries archives including SIMBAD, VSX, Gaia, NED, the NASA Exoplanet Archive and the Transient Name Server, checks for asteroids when a date and time are given, and keeps a built-in name index for when an archive is down.",
+  "upload_type": "software",
+  "creators": [
+    {
+      "name": "Ray, Deepnil",
+      "orcid": "0000-0001-8779-0700",
+      "affiliation": "The NoRCEL Institute UK"
+    }
+  ],
+  "license": "MIT",
+  "keywords": [
+    "astronomy",
+    "cross-identification",
+    "variable stars",
+    "asteroids",
+    "transients",
+    "catalogues"
+  ],
+  "version": "1.0.0",
+  "related_identifiers": [
+    {
+      "identifier": "https://omnisky.tech",
+      "relation": "isDocumentedBy",
+      "scheme": "url"
+    }
+  ],
+  "notes": "Code: MIT. names.json is derived from the HYG database and OpenNGC and is shared under CC BY-SA 4.0. See README for data credits."
+}
