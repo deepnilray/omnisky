@@ -39,7 +39,7 @@ async function one(line, rad, card, idx) {
     card.innerHTML = head(line, '', '<p class="verdict">looking up the name…</p>');
     let r;
     try { r = await CO.resolve(line); } catch (e) { return fail('Lookup failed: ' + e.message + '. This is not “no match” — try again.'); }
-    if (!r) return fail('Not found by this name in SIMBAD, SsODNet or VSX (TNS not checked). Check the spelling, or enter a position.');
+    if (!r) return fail('Not found by this name in the built-in list, SIMBAD, NED, SsODNet or VSX (TNS not checked). Check the spelling, or enter a position.');
     const names = [...new Set(r.names || [])];
     if (names.length) { also = '<details><summary>' + names.length + ' other names</summary><small>' + names.map(esc).join('<br>') + '</small></details>'; rec.names = names.join('; '); }
     if (r.co) rec.co_id = r.co;

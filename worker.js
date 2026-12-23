@@ -170,7 +170,33 @@ function box(ra, dec, r) {
   const inRa = half >= 180 ? 'ra>=0' : lo <= hi ? `ra between ${lo.toFixed(7)} and ${hi.toFixed(7)}` : `(ra>=${lo.toFixed(7)} or ra<=${hi.toFixed(7)})`;
   return `${inRa} and dec between ${(dec - r).toFixed(7)} and ${(dec + r).toFixed(7)}`;
 }
+// name to position, when SIMBAD cannot answer
+const NAME = /^[A-Za-z0-9 .+\-*'()\[\]\/]{1,60}$/;
+export async function byName(s, name) {
+  if (!NAME.test(name)) return null;
+  if (s === 'ned') {
+    const res = await fetch('https://ned.ipac.caltech.edu/srs/ObjectLookup', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: { v: name } }), signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const j = await res.json(), p = j.Preferred, q = p && p.Position;
+    if (j.StatusCode !== 100) throw new Error('unexpected reply');
+    return { rows: j.ResultCode === 3 && q ? [{ prefname: p.Name, ra: q.RA, dec: q.Dec }] : [] };
+  }
+  if (s === 'exo') {
+    const v = name.replace(/\s+/g, ' ').trim().toUpperCase().replace(/(\d) ?([B-I])$/, '$1 $2').replace(/'/g, "''");
+    const d = await tap(RELAY.exo.url, `${RELAY.exo.sql} WHERE upper(pl_name)='${v}' or upper(hostname)='${v}'`);
+    d.rows.sort((a, b) => (b.pl_name.toUpperCase() === v) - (a.pl_name.toUpperCase() === v));
+    return { rows: d.rows.slice(0, 1) };
+  }
+  return null;
+}
+async function tap(url, q) {
+  const res = await fetch(url + '?' + new URLSearchParams({ REQUEST: 'doQuery', LANG: 'ADQL', FORMAT: 'csv', QUERY: q }), { signal: AbortSignal.timeout(25000) });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return { rows: csv(await res.text()) };
+}
 export async function relay(p) {
+  if (p.get('name') !== null) return byName(p.get('s'), p.get('name'));
   const s = Object.prototype.hasOwnProperty.call(RELAY, p.get('s')) ? RELAY[p.get('s')] : null;
   if (!s) return null;
   let where;
@@ -184,10 +210,7 @@ export async function relay(p) {
     where = s.box ? box(ra, dec, r / 3600)    // this archive's firewall refuses the geometry functions
       : `CONTAINS(POINT('${s.frame}',${s.ra},${s.dec}),CIRCLE('${s.frame}',${ra.toFixed(7)},${dec.toFixed(7)},${(r / 3600).toFixed(7)}))=1`;
   }
-  const q = `${s.sql} WHERE ${where}`;
-  const res = await fetch(s.url + '?' + new URLSearchParams({ REQUEST: 'doQuery', LANG: 'ADQL', FORMAT: 'csv', QUERY: q }), { signal: AbortSignal.timeout(25000) });
-  if (!res.ok) throw new Error('HTTP ' + res.status);
-  return { rows: csv(await res.text()) };
+  return tap(s.url, `${s.sql} WHERE ${where}`);
 }
 
 export default {

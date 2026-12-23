@@ -43,7 +43,7 @@ async function failover(svc, fn) {
     catch (e) {
       errors.push(new URL(host).host + ': ' + (e.name === 'AbortError' ? 'timed out' : e.message));
       if (e.refused) break;
-      if (e.status !== 404) down[host] = Date.now() + COOL;
+      if (e.status !== 404 && e.status !== 400) down[host] = Date.now() + COOL;
     }
   }
   throw new Error(errors.join('; '));
@@ -290,7 +290,8 @@ function verdict(res, rad) {
 }
 // asteroid / planet lookup by name or number; null = not found, throws = no answer
 async function sso(text) {
-  const t = text.trim().replace(/^\((\d+)\)\s*/, '$1');
+  // "1P/Halley" and "3I/ATLAS" are listed under the number alone
+  const t = text.trim().replace(/^\((\d+)\)\s*/, '$1').replace(/^(\d{1,4}[PDI])\/.*$/i, (m, n) => n.toUpperCase());
   const r = await failover('quaero', async h => {
     if (/^\d{1,7}$/.test(t)) {
       const j = JSON.parse(await get(h + 'search?' + new URLSearchParams({ q: '"' + t + '"', limit: 100 })));
@@ -304,9 +305,9 @@ async function sso(text) {
     } catch (e) { if (e.status === 404) return null; throw e; }
   });
   const o = r.data;
-  if (!o) return null;
+  if (!o || /exo/i.test(o.type || '')) return null;      // exoplanets have a sky position: not handled here
   const m = String(o.title || '').match(/^\((\d+)\)/);
-  return { asteroid: o, label: o.title || o.name, co: m ? coFromAsteroid(m[1]) : null, names: o.aliases || [], ask: m ? { kind: 'asteroid', id: m[1] } : null };
+  return { asteroid: o, label: t !== text.trim() && /^\d+[PDI]$/.test(t) ? text.trim() : o.title || o.name, co: m ? coFromAsteroid(m[1]) : null, names: o.aliases || [], ask: m ? { kind: 'asteroid', id: m[1] } : null };
 }
 // Numbered list (co1, co2, ...). A number, once given, is never reused or changed.
 let REG = [];
@@ -321,6 +322,20 @@ const fromEntry = e => {
   if (e.ra === null) return { asteroid: {}, label: e.name, co, names: e.names };     // moving objects have no fixed position
   return { pos: { ra: e.ra, dec: e.dec, jd: null }, label: e.name, co, names: e.names };
 };
+// built-in list of stars, galaxies and nebulae: answers without any archive
+let loading = null;
+async function builtIn(text) {
+  if (!g.NAMES) return null;
+  if (!g.NAMES.ready()) {
+    loading = loading || get('names.json?v=10', undefined, 20000).then(t => g.NAMES.load(JSON.parse(t))).catch(() => { loading = null; });
+    await loading;
+  }
+  const h = g.NAMES.find(text);
+  return h && { pos: { ra: h.ra, dec: h.dec, jd: null, epoch: 2000 }, label: h.label, ask: { kind: 'sky', id: text.trim() } };
+}
+// name lookup at NED or the Exoplanet Archive, through our relay
+const nameAt = (s, name) => oneRelay({ s, name }).then(r => (r.data.length ? { row: r.data[0] } : {}), () => ({ failed: true }));
+const PLANETISH = /[0-9a-z][ -][b-i]$|^(kepler|k2|toi|wasp|hat-p|hats|trappist|tres|xo|corot|kelt|ngts|qatar|hd|gj|lhs|toi)[ -]?\d/i;
 async function simbadNames(main) {
   const q = `SELECT i.id FROM ident AS i JOIN ident AS k ON k.oidref=i.oidref WHERE k.id='${main.replace(/'/g, "''")}'`;
   const r = await failover('simbad', async h => parseJSONTable(await get(h, { method: 'POST', body: new URLSearchParams({ request: 'doQuery', lang: 'adql', format: 'json', query: q }) })));
@@ -333,12 +348,12 @@ async function service(path, body, ms) {
   catch (e) { if (e.status === 404) return null; throw e; }
 }
 // ask once per object per browser; a failure just leaves the object without a number for now
-async function addNumber(r) {
+async function addNumber(r, ms) {
   if (!r.ask || /^co\d/.test(r.co || '')) return r;
   const k = 'num|' + r.ask.kind + '|' + r.ask.id;
   let co = store(k);
   if (!co) {
-    try { const e = await service('/number', r.ask); if (e) { co = e.co; store(k, co); } } catch (e) { /* try again next time */ }
+    try { const e = await service('/number', r.ask, ms); if (e) { co = e.co; store(k, co); } } catch (e) { /* try again next time */ }
   }
   if (co) r.co = co;
   return r;
@@ -361,6 +376,8 @@ async function resolve(text) {
   }
   try {
     if (n) { const e = await service('/co/' + n[1]); if (!e) return null; const r = fromEntry(e); store(saved, r); return r; }
+    const local = !parseCo(text.trim()) && await builtIn(text);
+    if (local) return await addNumber(local, 5000);
     const r = await lookup(text);
     if (r) { await addNumber(r); store(saved, r); }
     return r;
@@ -389,9 +406,10 @@ async function lookup(text) {
   }
   if (co && co.asteroid) return sso(co.asteroid);
   const q = t.replace(/'/g, "''"), errors = [];
+  const atNed = nameAt('ned', t);      // started now, used only if SIMBAD has nothing
   try {
     const adql = `SELECT TOP 1 b.main_id, b.ra, b.dec FROM basic AS b JOIN ident AS i ON i.oidref=b.oid WHERE i.id IN ('${q}','NAME ${q}','* ${q}','V* ${q}') AND b.ra IS NOT NULL`;
-    const r = await failover('simbad', async h => parseJSONTable(await get(h, { method: 'POST', body: new URLSearchParams({ request: 'doQuery', lang: 'adql', format: 'json', query: adql }) })));
+    const r = await failover('simbad', async h => parseJSONTable(await get(h, { method: 'POST', body: new URLSearchParams({ request: 'doQuery', lang: 'adql', format: 'json', query: adql }) }, 10000)));
     if (r.data.length) {
       const main = r.data[0].main_id;
       let names = [];
@@ -400,11 +418,20 @@ async function lookup(text) {
       return { pos: { ra: r.data[0].ra, dec: r.data[0].dec, jd: null }, label: main, co: hit ? 'co' + hit.co : undefined, names, ask: { kind: 'sky', id: main.replace(/\s+/g, ' ') } };
     }
   } catch (e) { errors.push('SIMBAD'); }
+  const found = (row, label) => ({ pos: { ra: num(row.ra), dec: num(row.dec), jd: null }, label });
+  if (PLANETISH.test(t)) {
+    const x = await nameAt('exo', t);
+    if (x.row) return found(x.row, x.row.pl_name.toLowerCase() === t.toLowerCase() ? x.row.pl_name : x.row.hostname + ' (planet host)');
+    if (x.failed) errors.push('Exoplanet Archive');
+  }
   try { const a = await sso(t); if (a) return a; } catch (e) { errors.push('SsODNet'); }
   try {
     const r = await vizQuery('B/vsx/vsx', { Name: '==' + t, '-out': 'Name', '-out.add': '_RAJ,_DEJ' });
     if (r.data.length) return { pos: { ra: num(r.data[0]._RAJ2000), dec: num(r.data[0]._DEJ2000), jd: null }, label: r.data[0].Name, ask: { kind: 'vsx', id: r.data[0].Name } };
   } catch (e) { errors.push('VSX'); }
+  const n = await atNed;
+  if (n.row) return found(n.row, n.row.prefname);
+  if (n.failed) errors.push('NED');
   if (errors.length) throw new Error(errors.join(', ') + ' did not answer');
   return null;
 }
