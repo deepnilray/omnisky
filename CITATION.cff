@@ -8,6 +8,8 @@ authors:
     orcid: "https://orcid.org/0000-0001-8779-0700"
     affiliation: "The NoRCEL Institute UK"
 version: 1.0.0
+doi: 10.5281/zenodo.25566565
+date-released: 2026-12-23
 license: MIT
 url: "https://omnisky.tech"
 repository-code: "https://github.com/deepnilray/omnisky"

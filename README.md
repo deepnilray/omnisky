@@ -17,4 +17,6 @@ The code is under the MIT licence (`LICENSE`). The data files keep the terms of 
 
 ## Citing
 
-See `CITATION.cff`.
+Ray, Deepnil (2026). OmniSky: Object Mapping and Identification for the Sky. Zenodo. https://doi.org/10.5281/zenodo.25566565
+
+This DOI always points to the latest version. Version 1.0.0 is https://doi.org/10.5281/zenodo.25566566. See also `CITATION.cff`.
