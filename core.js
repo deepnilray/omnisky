@@ -6,6 +6,7 @@ const HOSTS = {
   vizier: ['https://vizier.cfa.harvard.edu', 'https://vizier.idia.ac.za', 'https://vizier.iucaa.in', 'https://vizier.cds.unistra.fr'],
   skybot: ['https://ssp.imcce.fr/webservices/skybot/api/conesearch.php'],
   alerce: ['https://api.alerce.online/ztf/v1/objects/'],
+  tns: ['https://tns.alerce.online/search'],
   relay: ['https://co-numbers.deepnilray2006.workers.dev/relay'],
   quaero: ['https://api.ssodnet.imcce.fr/quaero/1/sso/']
 };
@@ -200,6 +201,16 @@ async function alerce(pos, rad) {
   });
   return { host: r.host, hits: r.data.map(x => ({ name: x.oid, info: x.ndet + (x.ndet == 1 ? ' detection' : ' detections') + (x.class ? ', ' + x.class : ''), sep: sepArcsec(pos.ra, pos.dec, x.meanra, x.meandec) })).filter(h => h.sep <= rad + 1).sort((a, b) => a.sep - b.sep) };
 }
+// TNS, through ALeRCE's public search. It matches within about 3 arcsec and returns one object.
+async function tnsCone(pos, rad) {
+  const r = await failover('tns', async h => {
+    const j = JSON.parse(await get(h, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ra: Number(fix(pos.ra)), dec: Number(fix(pos.dec)) }) }, 30000));
+    if (j.id_code !== 200) throw new Error('unexpected reply');
+    return j.object_data ? [j.object_data] : [];
+  });
+  const hits = r.data.map(o => ({ name: (o.name_prefix || '') + ' ' + o.objname, info: list(o.object_type && o.object_type.name, o.discoverydate && 'found ' + String(o.discoverydate).slice(0, 10), o.discoverer), sep: sepArcsec(pos.ra, pos.dec, Number(o.radeg), Number(o.decdeg)) }));
+  return { host: 'TNS via ' + r.host, hits: hits.filter(h => h.sep <= rad) };
+}
 // through our own relay: these services do not let a web page read them
 async function viaRelay(params) {
   return failover('relay', async h => {
@@ -220,8 +231,8 @@ function relayCone(s, epoch, wide, map) {
 const ned = relayCone('ned', 2000, 0, x => ({ name: x.prefname, info: list(x.prefphytype, x.z && 'z=' + x.z) || 'object' }));
 const exo = relayCone('exo', 2015.5, WIDE, x => ({ name: x.pl_name, info: list('host ' + x.hostname, x.disc_year && 'found ' + x.disc_year) }));
 const dr4 = relayCone('dr4', 2017.5, WIDE, x => ({ name: 'Gaia DR4 ' + x.source_id, info: list(x.phot_g_mean_mag && 'G=' + Number(x.phot_g_mean_mag).toFixed(3), x.parallax && 'plx=' + Number(x.parallax).toFixed(4) + ' mas') }));
-// [name, check, short id]. The first four are always run.
-const SOURCES = [['SIMBAD', simbadCone, 'simbad'], ['VSX variables', vsxCone, 'vsx'], ['Gaia DR3', gaiaCone, 'gaia3'], ['Asteroids (SkyBoT)', skybotCone, 'skybot'],
+// [name, check, short id]. The first five are always run.
+const SOURCES = [['SIMBAD', simbadCone, 'simbad'], ['VSX variables', vsxCone, 'vsx'], ['Gaia DR3', gaiaCone, 'gaia3'], ['Asteroids (SkyBoT)', skybotCone, 'skybot'], ['TNS transients', tnsCone, 'tns'],
   ['ATLAS variables', atlasVar, 'atlas'], ['ZTF variables', ztfVar, 'ztfvar'], ['ZTF alerts (ALeRCE)', alerce, 'alerce'], ['NED', ned, 'ned'], ['Exoplanet Archive', exo, 'exo'],
   ['Gaia DR4', dr4, 'dr4'], ['Pan-STARRS DR2', ps1, 'ps1'], ['AllWISE', wise, 'wise'], ['TESS Input Catalog', tic, 'tic']];
 
@@ -256,16 +267,17 @@ function verdict(res, rad) {
   if (vsx.status === 'match') found.push('Known variable');
   if (sim.status === 'match') found.push('In SIMBAD');
   const has = i => res[i] && res[i].status === 'match';
-  if (has(4) || has(5)) found.push('In ATLAS/ZTF variable lists');
-  if (has(6)) found.push('ZTF alerts here');
-  if (has(7)) found.push('In NED');
-  if (has(8)) found.push('Planet host');
+  if (has(4)) found.push('On TNS');
+  if (has(5) || has(6)) found.push('In ATLAS/ZTF variable lists');
+  if (has(7)) found.push('ZTF alerts here');
+  if (has(8)) found.push('In NED');
+  if (has(9)) found.push('Planet host');
   // Pan-STARRS, WISE and TIC list nearly every source, so they never decide the verdict
-  const dead = ['SIMBAD', 'VSX', 'Gaia', 'SkyBoT', 'ATLAS list', 'ZTF list', 'ALeRCE', 'NED', 'Exoplanet Archive', 'Gaia DR4'].filter((n, i) => res[i] && res[i].status === 'failed');
+  const dead = ['SIMBAD', 'VSX', 'Gaia', 'SkyBoT', 'TNS', 'ATLAS list', 'ZTF list', 'ALeRCE', 'NED', 'Exoplanet Archive', 'Gaia DR4'].filter((n, i) => res[i] && res[i].status === 'failed');
   const tail = (dead.length ? ' (' + dead.join(', ') + ' did not answer)' : '') + (ast.status === 'skipped' ? ' (asteroids not checked)' : '');
   if (found.length) return found.join(' + ') + tail;
   if (dead.length) return 'Incomplete: retry' + tail;
-  return (gaia.status === 'match' || has(9) ? 'Only in Gaia' : 'No match') + tail;
+  return (gaia.status === 'match' || has(10) ? 'Only in Gaia' : 'No match') + tail;
 }
 // asteroid / planet lookup by name or number; null = not found, throws = no answer
 async function sso(text) {

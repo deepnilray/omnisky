@@ -1,5 +1,5 @@
 // Keeps the page itself opening if the web host is unreachable. Network first, so updates arrive.
-const C = 'omnisky-v7', FILES = ['./', 'index.html', 'help.html', 'style.css?v=7', 'core.js?v=7', 'app.js?v=7', 'registry.json', 'icon.svg', 'manifest.json'];
+const C = 'omnisky-v8', FILES = ['./', 'index.html', 'help.html', 'style.css?v=8', 'core.js?v=8', 'app.js?v=8', 'registry.json', 'icon.svg', 'manifest.json'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(FILES))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x))))));
 self.addEventListener('fetch', e => {

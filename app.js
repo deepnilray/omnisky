@@ -56,7 +56,7 @@ async function one(line, rad, card, idx) {
     label = (m >= 1 && m <= 110 && !/^M ?\d+$/i.test(r.label) ? 'M' + m + ' · ' : '') + r.label;
   }
   pos.site = $('site').value.trim() || '500';
-  const used = CO.SOURCES.slice(0, $('more').checked ? CO.SOURCES.length : 4);
+  const used = CO.SOURCES.slice(0, $('more').checked ? CO.SOURCES.length : 5);
   const res = used.map(() => null);
   // only when every check answered, asteroids included
   const prov = () => res.every(Boolean) && CO.verdict(res, rad) === 'No match' ? CO.coU(pos.ra, pos.dec) : '';
@@ -65,7 +65,7 @@ async function one(line, rad, card, idx) {
   const draw = () => {
     card.querySelector('.verdict').textContent = res.every(Boolean) ? CO.verdict(res, rad) : 'checking…';
     const p = card.querySelector('.prov'); p.textContent = prov() ? 'provisional: ' + prov() : ''; p.hidden = !prov();
-    card.querySelector('.tiles tbody').innerHTML = used.map(([name], i) => (i === 4 ? '<tr class="group"><th colspan="2">More archives</th></tr>' : '') + tile(name, res[i])).join('');
+    card.querySelector('.tiles tbody').innerHTML = used.map(([name], i) => (i === 5 ? '<tr class="group"><th colspan="2">More archives</th></tr>' : '') + tile(name, res[i])).join('');
   };
   draw();
   await Promise.all(used.map(async ([, fn, id], i) => { res[i] = await CO.checkSource(fn, pos, rad, id); draw(); }));

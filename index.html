@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head><body>
 <header class="nav"><div class="wrap">
   <a class="brand" href="./"><img src="icon.svg" alt="" width="34" height="34">OmniSky</a>
@@ -16,7 +16,7 @@
 </div></header>
 <main class="wrap">
 <h1>OmniSky</h1>
-<p class="lead">Object Mapping and Identification for the Sky. A cross-identification service: enter names, IDs or positions, and it queries public astronomical archives for each one.</p>
+<p class="lead">Object Mapping and Identification for the Sky. A cross-identification service: enter names, IDs or positions, and it queries TNS and public astronomical archives for each one.</p>
 <form id="form">
   <label for="in">Names, IDs or positions, one per line</label>
   <textarea id="in" rows="4" placeholder="Vega&#10;Ceres&#10;279.23473 38.78369&#10;83.82208 -5.39111 2026-12-01T18:30" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
@@ -37,8 +37,8 @@
 <p class="warn">“No match” does not prove that an object is new. Check TNS, the Minor Planet Center and the literature before you claim it.</p>
 </main>
 <footer class="wrap">
-  <p>SIMBAD, VizieR and sky images: CDS, Strasbourg (images from DSS2). VSX: AAVSO. Gaia: ESA/Gaia/DPAC. SkyBoT and SsODNet: IMCCE. NED and Exoplanet Archive: NASA/IPAC. ZTF alerts: ALeRCE. OmniSky is free and independent of these services.</p>
+  <p>SIMBAD, VizieR and sky images: CDS, Strasbourg (images from DSS2). VSX: AAVSO. Gaia: ESA/Gaia/DPAC. SkyBoT and SsODNet: IMCCE. NED and Exoplanet Archive: NASA/IPAC. ZTF alerts and TNS search: ALeRCE; transient data: IAU Transient Name Server. OmniSky is free and independent of these services.</p>
   <p>Your entries go from your browser to these services. Positions for Gaia DR4, NED and the Exoplanet Archive pass through our relay on Cloudflare, which does not store them. Names that are found also go to the co numbering service (on Cloudflare), which saves the object, not who asked.</p>
 </footer>
-<script src="core.js?v=7"></script><script src="app.js?v=7"></script>
+<script src="core.js?v=8"></script><script src="app.js?v=8"></script>
 </body></html>
