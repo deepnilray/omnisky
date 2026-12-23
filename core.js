@@ -327,14 +327,14 @@ let loading = null;
 async function builtIn(text) {
   if (!g.NAMES) return null;
   if (!g.NAMES.ready()) {
-    loading = loading || get('names.json?v=10', undefined, 20000).then(t => g.NAMES.load(JSON.parse(t))).catch(() => { loading = null; });
+    loading = loading || get('names.json?v=11', undefined, 20000).then(t => g.NAMES.load(JSON.parse(t))).catch(() => { loading = null; });
     await loading;
   }
   const h = g.NAMES.find(text);
   return h && { pos: { ra: h.ra, dec: h.dec, jd: null, epoch: 2000 }, label: h.label, ask: { kind: 'sky', id: text.trim() } };
 }
 // name lookup at NED or the Exoplanet Archive, through our relay
-const nameAt = (s, name) => oneRelay({ s, name }).then(r => (r.data.length ? { row: r.data[0] } : {}), () => ({ failed: true }));
+const nameAt = (s, name) => oneRelay({ s, name }).then(r => (r.data.length ? { row: r.data[0] } : {}), e => (/HTTP 400/.test(e.message) ? {} : { failed: true }));   // 400: relay without name lookup yet
 const PLANETISH = /[0-9a-z][ -][b-i]$|^(kepler|k2|toi|wasp|hat-p|hats|trappist|tres|xo|corot|kelt|ngts|qatar|hd|gj|lhs|toi)[ -]?\d/i;
 async function simbadNames(main) {
   const q = `SELECT i.id FROM ident AS i JOIN ident AS k ON k.oidref=i.oidref WHERE k.id='${main.replace(/'/g, "''")}'`;
