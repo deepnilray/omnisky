@@ -79,7 +79,25 @@ function sexa(s, isRA) {
   return isRA ? (m[1] ? NaN : v * 15) : v;
 }
 // "ra dec [date]" in degrees or sexagesimal; date = YYYY-MM-DD[ HH:MM[:SS]] (UT) or JD
+// galactic l, b (degrees) to ICRS
+function fromGalactic(l, b) {
+  const R = Math.PI / 180, d0 = 27.12825 * R, x = (122.93192 - l) * R, y = b * R;
+  const dec = Math.asin(Math.sin(d0) * Math.sin(y) + Math.cos(d0) * Math.cos(y) * Math.cos(x)) / R;
+  const ra = 192.85948 + Math.atan2(Math.cos(y) * Math.sin(x), Math.cos(d0) * Math.sin(y) - Math.sin(d0) * Math.cos(y) * Math.cos(x)) / R;
+  return { ra: ((ra % 360) + 360) % 360, dec };
+}
+// "SDSS J123456.78+012345.6": survey names carry their position. Only full-precision ones are read.
+function fromJName(text) {
+  const m = text.trim().match(/^[A-Za-z0-9][A-Za-z0-9 _-]*?J(\d\d)(\d\d)(\d\d(?:\.?\d+)?)([+\-\u2212])(\d\d)(\d\d)(\d\d(?:\.?\d+)?)$/);
+  if (!m) return null;
+  const sec = s => (s.includes('.') || s.length === 2 ? +s : +(s.slice(0, 2) + '.' + s.slice(2)));
+  if (+m[1] > 23 || +m[2] > 59 || sec(m[3]) >= 60 || +m[5] > 90 || +m[6] > 59 || sec(m[7]) >= 60) return null;
+  const ra = (+m[1] + m[2] / 60 + sec(m[3]) / 3600) * 15, dec = (+m[5] + m[6] / 60 + sec(m[7]) / 3600) * (m[4] === '+' ? 1 : -1);
+  return Math.abs(dec) <= 90 ? { ra, dec } : null;
+}
 function parsePosition(line) {
+  const g = line.trim().replace(/\u2212/g, '-').match(/^(?:gal(?:actic)?[ :]+(?:l ?= ?)?|l ?= ?)(\d+(?:\.\d+)?)[,; ]+(?:b ?= ?)?([+-]?\d+(?:\.\d+)?)$/i);
+  if (g) return +g[1] < 360 && Math.abs(+g[2]) <= 90 ? Object.assign(fromGalactic(+g[1], +g[2]), { jd: null, timed: false }) : null;
   let s = line.trim().replace(/\u2212/g, '-'), jd = null, timed = false;
   const d = s.match(/[,; \t]+(\d{4}-\d\d-\d\d([T ]\d\d:\d\d(:\d\d(\.\d+)?)?Z?)?|JD ?24\d{5}(\.\d+)?)$/i);
   if (d) {
@@ -140,7 +158,7 @@ function vizURL(host, params) { return host + '/viz-bin/asu-tsv?' + new URLSearc
 // An empty VizieR reply also appears when a mirror lacks the table, so each host must
 // first return rows for a position known to be occupied.
 const CANARY = { 'B/vsx/vsx': '279.2347 +38.7837', 'I/355/gaiadr3': '269.4485 +4.7394', 'J/AJ/156/241/table4': '108.63314 -13.38661', 'J/ApJS/249/18/table2': '0.00056 +62.10163',
-  'II/389/ps1_dr2': '291.3663 +42.7843', 'II/328/allwise': '291.3663 +42.7843', 'IV/39/tic82': '291.3663 +42.7843' };
+  'II/389/ps1_dr2': '291.3663 +42.7843', 'II/328/allwise': '291.3663 +42.7843', 'I/345/gaia2': '269.4485 +4.7394', 'IV/39/tic82': '291.3663 +42.7843' };
 const proven = {};
 async function vizQuery(source, params) {
   return failover('vizier', async h => {
@@ -327,7 +345,7 @@ let loading = null;
 async function builtIn(text) {
   if (!g.NAMES) return null;
   if (!g.NAMES.ready()) {
-    loading = loading || get('names.json?v=11', undefined, 20000).then(t => g.NAMES.load(JSON.parse(t))).catch(() => { loading = null; });
+    loading = loading || get('names.json?v=12', undefined, 20000).then(t => g.NAMES.load(JSON.parse(t))).catch(() => { loading = null; });
     await loading;
   }
   const h = g.NAMES.find(text);
@@ -379,13 +397,17 @@ async function resolve(text) {
     const local = !parseCo(text.trim()) && await builtIn(text);
     if (local) return await addNumber(local, 5000);
     const r = await lookup(text);
-    if (r) { await addNumber(r); store(saved, r); }
-    return r;
+    if (r) { await addNumber(r); store(saved, r); return r; }
+    return readName(text);
   } catch (e) {
-    const old = store(saved);
+    const old = store(saved) || readName(text);
     if (old) return old;
     throw e;
   }
+}
+function readName(text) {
+  const p = fromJName(text);
+  return p && { pos: { ra: p.ra, dec: p.dec, jd: null }, label: text.trim() + ' (position read from the name)' };
 }
 async function lookup(text) {
   const t = text.trim(), co = parseCo(t);
@@ -396,6 +418,18 @@ async function lookup(text) {
     catch (e) { if (/HTTP 404/.test(e.message)) throw new Error('Gaia DR4 is not connected yet; enter the position instead'); throw e; }
     if (!r.data.length) return null;
     return { pos: { ra: num(r.data[0].ra), dec: num(r.data[0].dec), jd: null, epoch: 2017.5 }, label: 'Gaia DR4 ' + g4[1] };
+  }
+  const g2 = t.match(/^gaia\s*dr2\s+(\d{5,19})$/i);
+  if (g2) {
+    const r = await vizQuery('I/345/gaia2', { Source: g2[1], '-out': 'Source', '-out.add': '_RAJ,_DEJ' });
+    return r.data.length ? { pos: { ra: num(r.data[0]._RAJ2000), dec: num(r.data[0]._DEJ2000), jd: null }, label: 'Gaia DR2 ' + g2[1] } : null;
+  }
+  const z = t.match(/^ZTF\d\d[a-z]{7}$/i);
+  if (z) {
+    const id = t.slice(0, 3).toUpperCase() + t.slice(3).toLowerCase();
+    const r = await failover('alerce', async h => JSON.parse(await get(h + '?' + new URLSearchParams({ oid: id, count: 'false' }), undefined, 30000)));
+    const o = (r.data.items || []).find(x => x.oid === id);
+    return o ? { pos: { ra: o.meanra, dec: o.meandec, jd: null }, label: id } : null;
   }
   const gm = t.match(/^gaia\s*(dr3)\s+(\d{5,19})$/i);
   if ((co && co.gaia) || gm) {
@@ -435,6 +469,6 @@ async function lookup(text) {
   if (errors.length) throw new Error(errors.join(', ') + ' did not answer');
   return null;
 }
-g.CO = { coU, setRegistry, findCo, SOURCES, checkSource, verdict, resolve, parsePosition, parseCo, coFromGaia, coFromAsteroid, parseTSV, sepArcsec, MAXROWS };
+g.CO = { fromJName, fromGalactic, coU, setRegistry, findCo, SOURCES, checkSource, verdict, resolve, parsePosition, parseCo, coFromGaia, coFromAsteroid, parseTSV, sepArcsec, MAXROWS };
 if (typeof module !== 'undefined') module.exports = g.CO;
 })(typeof window !== 'undefined' ? window : globalThis);

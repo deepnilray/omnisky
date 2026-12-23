@@ -29,6 +29,7 @@ function links(pos, line, rad) {
 }
 const share = line => '<button type="button" data-copy="' + esc(location.origin + location.pathname + '?q=' + encodeURIComponent(line)) + '">Copy link</button>';
 const head = (title, co, note, pos) => '<div class="head"><div><h2>' + esc(String(title).replace(/(^|· )(V\*|\*|NAME) +/, '$1')) + '</h2>' + (co ? '<span class="co">' + esc(co) + '</span>' : '') + note + '</div>' + (pos ? skyImage(pos) : '') + '</div>';
+const meant = line => { const s = window.NAMES ? NAMES.suggest(line) : []; return s.length ? 'Did you mean ' + s.join(', ') + '? ' : ''; };
 async function one(line, rad, card, idx) {
   const rec = { input: line, radius_arcsec: rad, checked_utc: new Date().toISOString() };
   const fail = text => { rec.verdict = text; card.innerHTML = head(line, '', '<p class="verdict">' + esc(text) + '</p>'); report[idx] = rec; };
@@ -38,8 +39,8 @@ async function one(line, rad, card, idx) {
   if (!pos) {
     card.innerHTML = head(line, '', '<p class="verdict">looking up the name…</p>');
     let r;
-    try { r = await CO.resolve(line); } catch (e) { return fail('Lookup failed: ' + e.message + '. This is not “no match” — try again.'); }
-    if (!r) return fail('Not found by this name in the built-in list, SIMBAD, NED, SsODNet or VSX (TNS not checked). Check the spelling, or enter a position.');
+    try { r = await CO.resolve(line); } catch (e) { return fail('Lookup failed: ' + e.message + '. This is not “no match” — try again. ' + meant(line)); }
+    if (!r) return fail('Not found by this name in the built-in list, SIMBAD, NED, SsODNet or VSX (TNS not checked). ' + meant(line) + 'Check the spelling, or enter a position.');
     const names = [...new Set(r.names || [])];
     if (names.length) { also = '<details><summary>' + names.length + ' other names</summary><small>' + names.map(esc).join('<br>') + '</small></details>'; rec.names = names.join('; '); }
     if (r.co) rec.co_id = r.co;

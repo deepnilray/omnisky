@@ -30,6 +30,30 @@ function find(text) {
   const [label, ra, dec] = rows[i];
   return { label, ra, dec };
 }
-g.NAMES = { norm, load, find, ready: () => !!map };
+// closest listed names to a misspelt one (at most two letters wrong)
+function distance(a, b) {
+  let prev = null, row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(row[j] + 1, cur[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (prev && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j], prev[j - 2] + 1);   // swapped letters
+    }
+    prev = row; row = cur;
+  }
+  return row[b.length];
+}
+function suggest(text) {
+  const k = norm(text);
+  if (!map || k.length < 5 || /\d{2}/.test(k)) return [];   // catalogue numbers one digit apart are different objects
+  const best = [], limit = k.length < 7 ? 1 : 2;
+  for (const [key, i] of map) {
+    if (Math.abs(key.length - k.length) > limit || /\d{2}/.test(key)) continue;
+    const d = distance(k, key);
+    if (d && d <= limit) best.push([d, rows[i][0]]);
+  }
+  return [...new Set(best.sort((a, b) => a[0] - b[0]).map(x => x[1]))].slice(0, 3);
+}
+g.NAMES = { norm, load, find, suggest, ready: () => !!map };
 if (typeof module !== 'undefined') module.exports = g.NAMES;
 })(typeof window !== 'undefined' ? window : globalThis);
