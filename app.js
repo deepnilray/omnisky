@@ -35,6 +35,7 @@ async function one(line, rad, card) {
   if (/^coU/i.test(line) && !pos) return fail('Provisional coU name not understood');
   if (!pos && /^[+-]?\d+([.:]\d+)?[ ,;:h]+[+-]?\d/.test(line)) return fail('This looks like a position but the format was not understood');
   if (!pos) {
+    card.innerHTML = head(line, '', '<p class="verdict">looking up the name…</p>');
     let r;
     try { r = await CO.resolve(line); } catch (e) { return fail('Lookup failed: ' + e.message + '. This is not “no match” — try again.'); }
     if (!r) return fail('Not found by this name in SIMBAD, SsODNet or VSX (TNS not checked). Check the spelling, or enter a position.');

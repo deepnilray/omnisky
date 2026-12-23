@@ -254,8 +254,8 @@ async function simbadNames(main) {
 }
 // Shared numbering service (co111 onwards). null = it has no such number.
 const NUMBERER = 'https://co-numbers.deepnilray2006.workers.dev';
-async function service(path, body) {
-  try { return JSON.parse(await get(NUMBERER + path, body && { method: 'POST', body: JSON.stringify(body) }, 25000)); }
+async function service(path, body, ms) {
+  try { return JSON.parse(await get(NUMBERER + path, body && { method: 'POST', body: JSON.stringify(body) }, ms || 25000)); }
   catch (e) { if (e.status === 404) return null; throw e; }
 }
 // ask once per object per browser; a failure just leaves the object without a number for now
@@ -282,6 +282,9 @@ async function resolve(text) {
   if (listed) return fromEntry(listed);          // works even with every archive down
   const saved = 'name|' + text.trim().toLowerCase();
   const n = text.trim().match(/^co\s*(\d{1,9})$/i);
+  if (!n) {                         // already numbered: answer at once, even with the archives down
+    try { const known = await service('/find?' + new URLSearchParams({ q: text.trim() }), null, 4000); if (known) return fromEntry(known); } catch (x) { /* ask the archives */ }
+  }
   try {
     if (n) { const e = await service('/co/' + n[1]); if (!e) return null; const r = fromEntry(e); store(saved, r); return r; }
     const r = await lookup(text);
@@ -290,9 +293,6 @@ async function resolve(text) {
   } catch (e) {
     const old = store(saved);
     if (old) return old;
-    if (!n) {                       // archives down: the numbered list may still know this name
-      try { const known = await service('/find?' + new URLSearchParams({ q: text.trim() })); if (known) return fromEntry(known); } catch (x) { /* report the first failure */ }
-    }
     throw e;
   }
 }
