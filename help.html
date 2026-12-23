@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How OmniSky works</title>
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<header class="nav"><div class="wrap">
+  <a class="brand" href="./"><img src="icon.svg" alt="" width="34" height="34">OmniSky</a>
+  <nav><a href="./">Home</a><a href="help.html" aria-current=page>How it works</a><a href="help.html#data">Data and citing</a><a href="https://github.com/deepnilray/omnisky/issues">Report a problem</a></nav>
+</div></header>
+<main class="wrap">
+<h1>How it works</h1>
+<h2>What you can enter</h2>
+<table><tr><th>Kind</th><th>Example</th></tr>
+<tr><td>Name</td><td><code>Vega</code>, <code>RR Lyr</code>, <code>Ceres</code></td></tr>
+<tr><td>Degrees</td><td><code>279.23473 38.78369</code></td></tr>
+<tr><td>Sexagesimal</td><td><code>18:36:56.3 +38:47:01</code> or <code>05h35m17s -05d23m28s</code></td></tr>
+<tr><td>Position with time (UT)</td><td><code>10.0 10.0 2026-12-01T18:30</code> or <code>10.0 10.0 JD2461376.27</code></td></tr>
+<tr><td>Gaia DR3 source</td><td><code>Gaia DR3 2097994370969520640</code></td></tr>
+<tr><td>co number</td><td><code>co45</code>, <code>coA-433</code></td></tr></table>
+<p>Gaia DR4 source numbers are not supported yet. Enter the position instead.</p>
+<h2>Verdicts</h2>
+<table><tr><th>Verdict</th><th>Meaning</th></tr>
+<tr><td>Asteroid at this position</td><td>SkyBoT places a known Solar System object within your radius at that time.</td></tr>
+<tr><td>Asteroid within 60″: check it</td><td>A known object is close enough to be worth checking.</td></tr>
+<tr><td>Known variable</td><td>VSX lists a variable star within the radius.</td></tr>
+<tr><td>In SIMBAD</td><td>SIMBAD has an object within the radius.</td></tr>
+<tr><td>Only in Gaia</td><td>Gaia DR3 has a star there and nothing else listed above matched.</td></tr>
+<tr><td>No match</td><td>The archives that were asked returned nothing.</td></tr>
+<tr><td>Incomplete: retry</td><td>An archive did not answer, so no conclusion can be drawn.</td></tr></table>
+<h2>Limits</h2>
+<ul><li>TNS is not checked. Each result has a link to search it.</li>
+<li>Asteroids are checked only for positions with a date and time.</li>
+<li>Without a date, star positions are compared at epochs 2000 and 2016.</li>
+<li>Variables with very large proper motion may be missed in VSX.</li>
+<li>When an archive fails, a match saved earlier in your browser may be shown, marked as a saved copy.</li></ul>
+<h2>co numbers</h2>
+<p><code>co1</code> to <code>co110</code> are the Messier objects. Any other object found by name gets the next number once an archive confirms it, and keeps it under all its names.</p>
+<h2 id="data">Data and citing</h2>
+<p>OmniSky holds no survey data of its own. If a result goes into a publication, cite the archive it came from and follow that service's acknowledgement text: SIMBAD and VizieR (CDS), VSX (AAVSO), Gaia (ESA/DPAC), SkyBoT and SsODNet (IMCCE).</p>
+</main>
+<footer class="wrap">
+  <p>SIMBAD, VizieR and sky images: CDS, Strasbourg (images from DSS2). VSX: AAVSO. Gaia: ESA/Gaia/DPAC. SkyBoT and SsODNet: IMCCE. OmniSky is free and independent of these services.</p>
+  <p>Your entries go from your browser straight to these services. Names that are found also go to the co numbering service (on Cloudflare), which saves the object, not who asked.</p>
+</footer>
+</body></html>

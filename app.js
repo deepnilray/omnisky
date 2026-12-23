@@ -2,17 +2,16 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let report = [], running = false;
+let report = [], running = false, stopped = false;
 const link = (href, text) => '<a href="' + esc(href) + '" target="_blank" rel="noopener">' + text + '</a>';
 function tile(name, r) {
-  const t = (cls, body) => '<div class="tile ' + cls + '"><h3>' + esc(name) + '</h3>' + body + '</div>';
-  if (!r) return t('', '<p>checking…</p>');
-  if (r.status === 'none') return t('', '<p>no match</p><small>' + esc(r.host) + '</small>');
-  if (r.status === 'failed') return t('failed', '<p>did not answer</p><small>' + esc(r.note) + '</small>');
-  if (r.status === 'skipped') return t('skipped', '<p>' + esc(r.note) + '</p>');
-  const list = r.hits.slice(0, 3).map(h => '<p>' + esc(h.name) + '<br><small>' + esc(h.info) + '; ' + h.sep.toFixed(1) + '″' + (h.co ? '; ' + esc(h.co) : '') + '</small></p>').join('');
-  const saved = /^saved copy/.test(r.host) ? '<small><b>' + esc(r.host) + '</b></small>' : '';
-  return t('match', list + (r.hits.length > 3 ? '<small>+' + (r.hits.length - 3) + ' more</small>' : '') + saved);
+  const t = (cls, body, host) => '<tr class="' + cls + '"><th scope="row">' + esc(name) + '</th><td>' + body + (host ? '<small class="host">' + esc(host) + '</small>' : '') + '</td></tr>';
+  if (!r) return t('', 'checking…');
+  if (r.status === 'none') return t('', 'no match ', r.host);
+  if (r.status === 'failed') return t('failed', 'did not answer<br><small>' + esc(r.note) + '</small>');
+  if (r.status === 'skipped') return t('skipped', esc(r.note));
+  const list = r.hits.slice(0, 3).map(h => '<p>' + esc(h.name) + ' <small>' + esc(h.info) + '; ' + h.sep.toFixed(1) + '″' + (h.co ? '; ' + esc(h.co) : '') + '</small></p>').join('');
+  return t('match', list + (r.hits.length > 3 ? '<small>+' + (r.hits.length - 3) + ' more </small>' : ''), r.host);
 }
 function skyImage(pos) {
   const p = new URLSearchParams({ hips: 'CDS/P/DSS2/color', ra: pos.ra, dec: pos.dec, fov: '0.1', width: '300', height: '300', projection: 'TAN', format: 'jpg' });
@@ -27,10 +26,11 @@ function links(pos, line, rad) {
     link('https://www.wis-tns.org/search?ra=' + pos.ra.toFixed(6) + '&decl=' + pos.dec.toFixed(6) + '&radius=' + rad + '&coords_unit=arcsec', 'Check TNS') + share(line) + '</div>';
 }
 const share = line => '<button type="button" data-copy="' + esc(location.origin + location.pathname + '?q=' + encodeURIComponent(line)) + '">Copy link</button>';
-const head = (title, co, note, pos) => '<div class="head"><div><p class="title">' + esc(title) + '</p>' + (co ? '<span class="badge">' + esc(co) + '</span>' : '') + note + '</div>' + (pos ? skyImage(pos) : '') + '</div>';
-async function one(line, rad, card) {
+const head = (title, co, note, pos) => '<div class="head"><div><h2>' + esc(String(title).replace(/(^|· )(V\*|\*|NAME) +/, '$1')) + '</h2>' + (co ? '<span class="co">' + esc(co) + '</span>' : '') + note + '</div>' + (pos ? skyImage(pos) : '') + '</div>';
+async function one(line, rad, card, idx) {
   const rec = { input: line, radius_arcsec: rad, checked_utc: new Date().toISOString() };
-  const fail = text => { rec.verdict = text; card.innerHTML = head(line, '', '<p class="verdict">' + esc(text) + '</p>'); report.push(rec); };
+  const fail = text => { rec.verdict = text; card.innerHTML = head(line, '', '<p class="verdict">' + esc(text) + '</p>'); report[idx] = rec; };
+  if (/^gaia\s*dr4\b/i.test(line)) return fail('Gaia DR4 source numbers are not supported yet. Enter the position instead.');
   let pos = CO.parsePosition(line), label = '', co = '', also = '';
   if (/^coU/i.test(line) && !pos) return fail('Provisional coU name not understood');
   if (!pos && /^[+-]?\d+([.:]\d+)?[ ,;:h]+[+-]?\d/.test(line)) return fail('This looks like a position but the format was not understood');
@@ -47,7 +47,7 @@ async function one(line, rad, card) {
       rec.verdict = 'Solar System object: ' + r.label + (o.type ? ' (' + o.type + ')' : '');
       card.innerHTML = head(r.label, r.co, '<p class="verdict">Known Solar System object' + (o.type ? ': ' + esc(o.type) : '') + '</p>') + also +
         '<div class="links">' + (num ? link('https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=' + num, 'Orbit (JPL)') : '') + share(line) + '</div>';
-      report.push(rec);
+      report[idx] = rec;
       return;
     }
     pos = r.pos; co = r.co || '';
@@ -59,11 +59,11 @@ async function one(line, rad, card) {
   // only when every check answered, asteroids included
   const prov = () => res.every(Boolean) && CO.verdict(res, rad) === 'No match' ? CO.coU(pos.ra, pos.dec) : '';
   // the image is drawn once; only the verdict and tiles change as answers arrive
-  card.innerHTML = head(label || line, co, '<span class="badge prov" hidden></span><p class="verdict"></p>', pos) + '<div class="tiles"></div>' + also + links(pos, line, rad);
+  card.innerHTML = head(label || line, co, '<span class="co prov" hidden></span><p class="verdict"></p>', pos) + '<table class="tiles"><tbody></tbody></table>' + also + links(pos, line, rad);
   const draw = () => {
     card.querySelector('.verdict').textContent = res.every(Boolean) ? CO.verdict(res, rad) : 'checking…';
     const p = card.querySelector('.prov'); p.textContent = prov() ? 'provisional: ' + prov() : ''; p.hidden = !prov();
-    card.querySelector('.tiles').innerHTML = CO.SOURCES.map(([name], i) => tile(name, res[i])).join('');
+    card.querySelector('.tiles tbody').innerHTML = CO.SOURCES.map(([name], i) => tile(name, res[i])).join('');
   };
   draw();
   await Promise.all(CO.SOURCES.map(async ([, fn], i) => { res[i] = await CO.checkSource(fn, pos, rad); draw(); }));
@@ -73,38 +73,51 @@ async function one(line, rad, card) {
     const r = res[i];
     rec[name] = r.status === 'match' ? r.hits.map(h => h.name + ' (' + h.sep.toFixed(1) + '")').join('; ') + ' [' + r.host + ']' : r.status === 'none' ? 'no match [' + r.host + ']' : r.status + ': ' + r.note;
   });
-  report.push(rec);
+  report[idx] = rec;
 }
 async function run() {
   if (running) return;
   const lines = $('in').value.split('\n').map(s => s.trim()).filter(Boolean);
   if (!lines.length) { $('in').focus(); return; }
   if (lines.length > CO.MAXROWS) { $('msg').textContent = 'Limit is ' + CO.MAXROWS + ' lines; you have ' + lines.length + '.'; return; }
-  running = true; $('go').disabled = true; $('csv').hidden = true; report = [];
+  const site = $('site').value.trim().toUpperCase() || '500';
+  if (!/^[A-Z0-9]{3}$/.test(site)) { $('msg').textContent = 'The observatory code must be three letters or digits, for example 500.'; return; }
+  $('site').value = site;
+  running = true; stopped = false; $('stop').hidden = lines.length < 2; $('summary').innerHTML = ''; $('go').disabled = true; $('csv').hidden = true; report = [];
   await ready;
   const rad = Number($('rad').value);
   history.replaceState(null, '', lines.length === 1 ? '?q=' + encodeURIComponent(lines[0]) : location.pathname);
   $('out').innerHTML = '';
-  const cards = lines.map(l => { const c = document.createElement('article'); c.className = 'card'; c.innerHTML = head(l, '', '<p class="verdict">waiting</p>'); $('out').appendChild(c); return c; });
+  const cards = lines.map(l => { const c = document.createElement('article'); c.className = 'result'; c.innerHTML = head(l, '', '<p class="verdict">waiting</p>'); $('out').appendChild(c); return c; });
+  cards.forEach((c, i) => { c.id = 'r' + (i + 1); });
+  const summary = () => {
+    if (lines.length < 2) return;
+    $('summary').innerHTML = '<table><thead><tr><th>#</th><th>Input</th><th>Verdict</th></tr></thead><tbody>' + lines.map((l, i) => '<tr><td>' + (i + 1) + '</td><td><a href="#r' + (i + 1) + '">' + esc(l) + '</a></td><td>' + esc(report[i] ? report[i].verdict : stopped ? 'not run' : '…') + '</td></tr>').join('') + '</tbody></table>';
+  };
+  summary();
   $('msg').textContent = 'Checking…';
+  $('msg').scrollIntoView({ behavior: 'smooth', block: 'start' });
   let next = 0, done = 0;
   try {
     await Promise.all([0, 1].map(async () => {
-      while (next < lines.length) {
+      while (next < lines.length && !stopped) {
         const i = next++;
-        await one(lines[i], rad, cards[i]);
+        await one(lines[i], rad, cards[i], i);
+        summary();
         $('msg').textContent = ++done + ' of ' + lines.length + ' done';
       }
     }));
-  } finally { running = false; $('go').disabled = false; $('csv').hidden = !report.length; }
+  } finally { running = false; $('go').disabled = false; $('csv').hidden = !report.some(Boolean); $('stop').hidden = true; $('stop').disabled = false; }
+  if (stopped) { cards.forEach((c, i) => { if (!report[i]) c.remove(); }); summary(); $('msg').textContent = 'Stopped: ' + done + ' of ' + lines.length + ' done'; }
 }
 function download() {
-  const keys = [...new Set(report.flatMap(Object.keys))];
+  const rows = report.filter(Boolean);
+  const keys = [...new Set(rows.flatMap(Object.keys))];
   // prefix cells that a spreadsheet would read as a formula
   const q = v => { let s = String(v == null ? '' : v); if (/^[=+@\t\r]/.test(s) || /^-(?![\d.])/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
-  const csv = [keys.map(q).join(','), ...report.map(r => keys.map(k => q(r[k])).join(','))].join('\n');
+  const csv = [keys.map(q).join(','), ...rows.map(r => keys.map(k => q(r[k])).join(','))].join('\n');
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' }));
   a.download = 'omnisky-report.csv'; a.click();
 }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -112,7 +125,8 @@ const ready = fetch('registry.json').then(r => r.json()).then(CO.setRegistry).ca
 $('form').onsubmit = e => { e.preventDefault(); run(); };
 $('in').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); run(); } };
 $('csv').onclick = download;
-document.querySelector('.chips').onclick = e => { if (e.target.tagName === 'BUTTON' && !running) { $('in').value = e.target.textContent; run(); } };
+$('stop').onclick = () => { stopped = true; $('stop').disabled = true; $('msg').textContent = 'Stopping after the current lines…'; };
+document.querySelector('.examples').onclick = e => { if (e.target.tagName === 'BUTTON' && !running) { $('in').value = e.target.textContent; run(); } };
 $('out').onclick = async e => {
   const b = e.target.closest('[data-copy]');
   if (!b) return;
