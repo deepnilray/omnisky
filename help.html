@@ -1,9 +1,11 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OmniSky documentation</title>
+<meta name="description" content="How OmniSky works: accepted inputs, the 14 archives it queries, what each verdict means, its limits, co numbers, and how to cite the data.">
+<link rel="canonical" href="https://omnisky.tech/help.html">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 </head><body>
 <header class="nav"><div class="wrap">
   <a class="brand" href="./"><img src="icon.svg" alt="" width="34" height="34">OmniSky</a>
@@ -22,6 +24,8 @@
 <tr><td>Sexagesimal</td><td><code>18:36:56.3 +38:47:01</code> or <code>05h35m17s -05d23m28s</code></td></tr>
 <tr><td>Position with time (UT)</td><td><code>10.0 10.0 2026-12-01T18:30</code> or <code>10.0 10.0 JD2461376.27</code></td></tr>
 <tr><td>Gaia DR3 source</td><td><code>Gaia DR3 2097994370969520640</code></td></tr>
+<tr><td>Galactic</td><td><code>l=184.56 b=-5.78</code></td></tr>
+<tr><td>Other IDs</td><td><code>Gaia DR2 …</code>, <code>Gaia DR4 …</code>, <code>ZTF18abcdefg</code>, <code>2MASS J18365633+3847012</code></td></tr>
 <tr><td>co number</td><td><code>co45</code>, <code>coA-433</code></td></tr></table>
 <p><code>Gaia DR4</code> followed by a source number also works. DR3 and DR4 source numbers are not interchangeable.</p>
 <h2 id="sources">Sources</h2>
@@ -69,11 +73,11 @@
 <h2 id="co">co numbers</h2>
 <p><code>co1</code> to <code>co110</code> are the Messier objects. Any other object found by name gets the next number once an archive confirms it, and keeps it under all its names.</p>
 <h2 id="data">Data and citing</h2>
-<p>OmniSky holds no survey data of its own. If a result goes into a publication, cite the archive it came from and follow that service's acknowledgement text: SIMBAD and VizieR (CDS), VSX (AAVSO), Gaia (ESA/DPAC), SkyBoT and SsODNet (IMCCE).</p>
+<p>OmniSky holds no survey data of its own. If a result goes into a publication, cite the archive it came from and follow that service's acknowledgement text: SIMBAD and VizieR (CDS), VSX (AAVSO), Gaia (ESA/DPAC), SkyBoT and SsODNet (IMCCE), NED and the NASA Exoplanet Archive (NASA/IPAC), ALeRCE, the IAU Transient Name Server, and the catalogue papers for ATLAS variables (Heinze et al. 2018), ZTF variables (Chen et al. 2020), Pan-STARRS DR2, AllWISE and the TESS Input Catalog.</p>
 <p>To cite OmniSky itself: Ray, Deepnil (2026). <i>OmniSky: Object Mapping and Identification for the Sky</i>. Zenodo. <a href="https://doi.org/10.5281/zenodo.25566565">doi:10.5281/zenodo.25566565</a></p>
 </main>
 <footer class="wrap">
   <p>SIMBAD, VizieR and sky images: CDS, Strasbourg (images from DSS2). VSX: AAVSO. Gaia: ESA/Gaia/DPAC. SkyBoT and SsODNet: IMCCE. NED and Exoplanet Archive: NASA/IPAC. ZTF alerts and TNS search: ALeRCE; transient data: IAU Transient Name Server. Built-in names: <a href="https://github.com/astronexus/HYG-Database">HYG database</a> and <a href="https://github.com/mattiaverga/OpenNGC">OpenNGC</a>, both CC BY-SA 4.0; names.json is shared under the same licence. OmniSky is free and independent of these services.</p>
-  <p>Your entries go from your browser to these services. Positions for Gaia DR4, NED and the Exoplanet Archive pass through our relay on Cloudflare, which does not store them. Names that are found also go to the co numbering service (on Cloudflare), which saves the object, not who asked.</p>
+  <p>Your entries go from your browser to these services. Positions for Gaia DR4, NED and the Exoplanet Archive pass through our relay on Cloudflare, which does not store them. Names you type are also looked up in the co numbering service (on Cloudflare); names that an archive confirms are saved there, without who asked.</p>
 </footer>
 </body></html>

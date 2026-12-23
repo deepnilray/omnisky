@@ -10,7 +10,7 @@ const HOSTS = {
   relay: ['https://co-numbers.deepnilray2006.workers.dev/relay'],
   quaero: ['https://api.ssodnet.imcce.fr/quaero/1/sso/']
 };
-const TIMEOUT = 15000, GAP = 400, MAXROWS = 200, COOL = 600000;
+const TIMEOUT = 15000, GAP = 400, MAXROWS = 200, COOL = 600000, LOCALWAIT = 8000;
 const last = {}, queue = {}, down = {};
 // at most one request start per GAP ms for each service
 function slot(svc) {
@@ -44,7 +44,8 @@ async function get(url, opts, ms) {
 async function failover(svc, fn) {
   const errors = [];
   let hosts = HOSTS[svc].filter(h => !(down[h] > Date.now()));
-  if (!hosts.length) hosts = HOSTS[svc];
+  // every mirror failed recently: try one, not all, so a full outage costs one timeout per query, not three
+  if (!hosts.length) hosts = HOSTS[svc].slice(-1);
   for (const host of hosts) {
     await slot(svc);
     try { const data = await fn(host); delete down[host]; return { data, host: new URL(host).host }; }
@@ -379,7 +380,7 @@ let loading = null;
 async function builtIn(text) {
   if (!g.NAMES) return null;
   if (!g.NAMES.ready()) {
-    loading = loading || get('names.json?v=14', undefined, 20000).then(t => g.NAMES.load(JSON.parse(t))).catch(() => { loading = null; });
+    loading = loading || get('names.json?v=17', undefined, 20000).then(t => g.NAMES.load(JSON.parse(t))).catch(() => { loading = null; });
     await loading;
   }
   const h = g.NAMES.find(text);
@@ -428,10 +429,17 @@ async function resolve(text) {
   }
   try {
     if (n) { const e = await service('/co/' + n[1]); if (!e) return null; const r = fromEntry(e); store(saved, r); return r; }
+    // The built-in list answers at once, but its star positions are not all at epoch 2000
+    // (Proxima Centauri is ~18" off), so fast-moving stars were missed. Ask the archives first
+    // and use the built-in position only when they are slow or down.
     const local = !parseCo(text.trim()) && await builtIn(text);
-    if (local) return await addNumber(local, 5000);
-    const r = await lookup(text);
+    let r = null;
+    if (local) r = await Promise.race([lookup(text).catch(() => null), new Promise(ok => setTimeout(() => ok(null), LOCALWAIT))]);
+    else r = await lookup(text);
+    if (r && local && r.asteroid) r = null;          // a star's name that is also an asteroid's: keep the star
+    if (r && local && r.pos) { r.label = local.label; r.pos.epoch = 2000; }
     if (r) { await addNumber(r); store(saved, r); return r; }
+    if (local) return await addNumber(local, 5000);
     return readName(text);
   } catch (e) {
     const old = store(saved) || readName(text);

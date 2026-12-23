@@ -54,3 +54,4 @@ footer{border-top:1px solid var(--line);margin-top:3rem;padding-top:.5rem;paddin
 @media(max-width:34rem){.sky{width:88px;height:88px}button.primary{width:100%}.tiles th{width:6.5rem}.tiles small.host{display:none}}
 .box{display:flex;align-items:center;gap:.4rem;padding-bottom:.55rem}.box input{display:inline;margin:0}
 .group th{padding-top:1rem;color:var(--dim);font-size:.85rem}
+#summary td:first-child{white-space:nowrap;overflow-wrap:normal;width:2.5rem}

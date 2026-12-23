@@ -76,7 +76,9 @@ async function one(line, rad, card, idx) {
     '<div class="links">' + link('https://simbad.cds.unistra.fr/simbad/sim-id?Ident=' + q, 'SIMBAD ↗') + link('https://ned.ipac.caltech.edu/byname?objname=' + q, 'NED ↗') + link('https://vsx.aavso.org/index.php?view=results.get&ident=' + q, 'VSX ↗') + '</div>'; report[idx] = rec; };
   let pos = CO.parsePosition(line), label = '', co = '', also = '';
   if (/^coU/i.test(line) && !pos) return fail('Provisional coU name not understood');
-  if (!pos && /^[+-]?\d+([.:]\d+)?[ ,;:h]+[+-]?\d/.test(line)) return fail('This looks like a position but the format was not understood');
+  if (!pos && /^[+-]?\d+([.:]\d+)?[ ,;:h]+[+-]?\d/.test(line)) return fail(/\d{4}-\d\d-\d\d|JD/i.test(line)
+    ? 'The date or time was not understood. Use YYYY-MM-DD HH:MM in UT, or JD, and check that the day exists'
+    : 'This looks like a position but was not understood. RA must be 0 to 360 degrees (or 0 to 24 h) and Dec -90 to +90');
   if (!pos) {
     card.innerHTML = head(line, '', '<p class="verdict">looking up the name…</p>');
     let r;
@@ -95,7 +97,8 @@ async function one(line, rad, card, idx) {
     }
     pos = r.pos; co = r.co || '';
     const m = +(co.match(/^co(\d+)$/) || [])[1];
-    label = (m >= 1 && m <= 110 && !/^M ?\d+$/i.test(r.label) ? 'M' + m + ' · ' : '') + r.label;
+    const nm = String(r.label).replace(/\s+/g, ' ').trim();     // SIMBAD pads names: 'M  31'
+    label = (m >= 1 && m <= 110 && !/^M ?\d+$/i.test(nm) ? 'M' + m + ' · ' : '') + nm;
   }
   pos.site = $('site').value.trim() || '500';
   const used = CO.SOURCES.slice(0, $('more').checked ? CO.SOURCES.length : 5);
