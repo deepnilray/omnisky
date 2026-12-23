@@ -1,17 +1,21 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>How OmniSky works</title>
+<title>OmniSky documentation</title>
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head><body>
 <header class="nav"><div class="wrap">
   <a class="brand" href="./"><img src="icon.svg" alt="" width="34" height="34">OmniSky</a>
-  <nav><a href="./">Home</a><a href="help.html" aria-current=page>How it works</a><a href="help.html#data">Data and citing</a><a href="https://github.com/deepnilray/omnisky/issues">Report a problem</a></nav>
+  <nav><a href="./">Home</a><a href="help.html" aria-current=page>Documentation</a><a href="help.html#data">Data and citing</a><a href="https://github.com/deepnilray/omnisky/issues">Report a problem</a></nav>
 </div></header>
 <main class="wrap">
-<h1>How it works</h1>
-<h2>What you can enter</h2>
+<h1>Documentation</h1>
+<p>OmniSky takes a list of up to 200 names, IDs or positions and queries public archives for each one from your browser. It holds no survey data of its own.</p>
+<ul><li><a href="#start">Using it</a></li><li><a href="#input">Input</a></li><li><a href="#sources">Sources</a></li><li><a href="#verdicts">Verdicts</a></li><li><a href="#report">Report and links</a></li><li><a href="#limits">Limits</a></li><li><a href="#co">co numbers</a></li><li><a href="#data">Data and citing</a></li></ul>
+<h2 id="start">Using it</h2>
+<ol><li>Enter one object per line.</li><li>Choose the search radius. The observatory code matters only for asteroid checks.</li><li>Press Check. With more than one line, a summary table lists each verdict and links to the details. Stop ends a long run.</li><li>Download the report if you need a record.</li></ol>
+<h2 id="input">Input</h2>
 <table><tr><th>Kind</th><th>Example</th></tr>
 <tr><td>Name</td><td><code>Vega</code>, <code>RR Lyr</code>, <code>Ceres</code></td></tr>
 <tr><td>Degrees</td><td><code>279.23473 38.78369</code></td></tr>
@@ -20,7 +24,21 @@
 <tr><td>Gaia DR3 source</td><td><code>Gaia DR3 2097994370969520640</code></td></tr>
 <tr><td>co number</td><td><code>co45</code>, <code>coA-433</code></td></tr></table>
 <p><code>Gaia DR4</code> followed by a source number also works. DR3 and DR4 source numbers are not interchangeable.</p>
-<h2>Verdicts</h2>
+<h2 id="sources">Sources</h2>
+<table><tr><th>Source</th><th>What it holds</th><th>Server</th></tr>
+<tr><td>SIMBAD</td><td>Objects beyond the Solar System, with other names</td><td>CDS mirrors</td></tr>
+<tr><td>VSX</td><td>Variable stars</td><td>VizieR</td></tr>
+<tr><td>Gaia DR3</td><td>Star positions, motions, brightness</td><td>VizieR</td></tr>
+<tr><td>SkyBoT</td><td>Solar System objects at a position and time</td><td>IMCCE</td></tr>
+<tr><td>ATLAS variables</td><td>Heinze et al. (2018) catalogue</td><td>VizieR</td></tr>
+<tr><td>ZTF variables</td><td>Chen et al. (2020) periodic variables</td><td>VizieR</td></tr>
+<tr><td>ZTF alerts</td><td>Objects with ZTF alerts</td><td>ALeRCE</td></tr>
+<tr><td>NED</td><td>Extragalactic objects</td><td>NASA/IPAC, through our relay</td></tr>
+<tr><td>Exoplanet Archive</td><td>Confirmed planets and hosts</td><td>NASA/IPAC, through our relay</td></tr>
+<tr><td>Gaia DR4</td><td>Source positions, motions, brightness</td><td>ESA, through our relay</td></tr>
+<tr><td>Pan-STARRS DR2, AllWISE, TESS Input Catalog</td><td>Photometry and source lists</td><td>VizieR</td></tr></table>
+<p>A source marked “not connected yet” has not been checked. TNS and the Minor Planet Center are not queried.</p>
+<h2 id="verdicts">Verdicts</h2>
 <table><tr><th>Verdict</th><th>Meaning</th></tr>
 <tr><td>Asteroid at this position</td><td>SkyBoT places a known Solar System object within your radius at that time.</td></tr>
 <tr><td>Asteroid within 60″: check it</td><td>A known object is close enough to be worth checking.</td></tr>
@@ -33,7 +51,10 @@
 <tr><td>Planet host</td><td>The NASA Exoplanet Archive lists a planet around this star.</td></tr>
 <tr><td>No match</td><td>The archives that were asked returned nothing.</td></tr>
 <tr><td>Incomplete: retry</td><td>An archive did not answer, so no conclusion can be drawn.</td></tr></table>
-<h2>Limits</h2>
+<h2 id="report">Report and links</h2>
+<p>The CSV report has one row per input, in your order, with the columns <code>input</code>, <code>radius_arcsec</code>, <code>checked_utc</code>, <code>ra_deg</code>, <code>dec_deg</code>, <code>jd</code>, <code>observatory</code>, <code>verdict</code>, one column for each source queried, and <code>names</code> and <code>co_id</code> where they apply.</p>
+<p>A single object can be linked as <code>https://omnisky.tech/?q=RR%20Lyr</code>.</p>
+<h2 id="limits">Limits</h2>
 <ul><li>Pan-STARRS, AllWISE and the TESS Input Catalog are shown for information and do not change the verdict.</li>
 <li>The Minor Planet Center is not asked directly. Asteroid positions come from SkyBoT.</li>
 <li>TNS is not checked. Each result has a link to search it.</li>
@@ -41,7 +62,7 @@
 <li>Without a date, star positions are compared at epochs 2000 and 2016.</li>
 <li>Variables with very large proper motion may be missed in VSX.</li>
 <li>When an archive fails, a match saved earlier in your browser may be shown, marked as a saved copy.</li></ul>
-<h2>co numbers</h2>
+<h2 id="co">co numbers</h2>
 <p><code>co1</code> to <code>co110</code> are the Messier objects. Any other object found by name gets the next number once an archive confirms it, and keeps it under all its names.</p>
 <h2 id="data">Data and citing</h2>
 <p>OmniSky holds no survey data of its own. If a result goes into a publication, cite the archive it came from and follow that service's acknowledgement text: SIMBAD and VizieR (CDS), VSX (AAVSO), Gaia (ESA/DPAC), SkyBoT and SsODNet (IMCCE).</p>

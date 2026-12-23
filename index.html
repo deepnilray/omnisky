@@ -1,22 +1,22 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OmniSky — check before you claim</title>
+<title>OmniSky — astronomical cross-identification</title>
 <meta name="description" content="Type a name, ID or position. OmniSky asks SIMBAD, VSX, Gaia DR3 and SkyBoT at once and tells you what is already known there.">
-<meta property="og:title" content="OmniSky — check before you claim">
+<meta property="og:title" content="OmniSky — astronomical cross-identification">
 <meta property="og:description" content="Object Mapping and Identification for the Sky.">
 <meta property="og:url" content="https://omnisky.tech/">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head><body>
 <header class="nav"><div class="wrap">
   <a class="brand" href="./"><img src="icon.svg" alt="" width="34" height="34">OmniSky</a>
-  <nav><a href="./" aria-current=page>Home</a><a href="help.html">How it works</a><a href="help.html#data">Data and citing</a><a href="https://github.com/deepnilray/omnisky/issues">Report a problem</a></nav>
+  <nav><a href="./" aria-current=page>Home</a><a href="help.html">Documentation</a><a href="help.html#data">Data and citing</a><a href="https://github.com/deepnilray/omnisky/issues">Report a problem</a></nav>
 </div></header>
 <main class="wrap">
-<h1>Check before you claim</h1>
-<p class="lead">Object Mapping and Identification for the Sky. Paste up to 200 candidates and see what SIMBAD, VSX, Gaia, ZTF, ATLAS, NED and more already have there, with a dated report to keep.</p>
+<h1>OmniSky</h1>
+<p class="lead">Object Mapping and Identification for the Sky. A cross-identification service: enter names, IDs or positions, and it queries public astronomical archives for each one.</p>
 <form id="form">
   <label for="in">Names, IDs or positions, one per line</label>
   <textarea id="in" rows="4" placeholder="Vega&#10;Ceres&#10;279.23473 38.78369&#10;83.82208 -5.39111 2026-12-01T18:30" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
@@ -33,13 +33,12 @@
 <div class="bar"><span id="msg" role="status"></span><button id="csv" type="button" hidden>Download report (CSV)</button></div>
 <div id="summary"></div>
 <div id="out"></div>
-<h2>What you get</h2>
-<p>One paste is checked against SIMBAD, VSX, Gaia DR3 and DR4, ATLAS and ZTF variable lists, ZTF alerts, NED, the NASA Exoplanet Archive, Pan-STARRS, AllWISE, the TESS Input Catalog and, for positions with a date and time, the SkyBoT asteroid service. A source marked “not connected yet” was not checked. An archive that does not answer is reported as such, never as “no match”. The report records each verdict, the server that answered, the radius and the time of the check.</p>
+<p>The archives queried, the meaning of each verdict and the limits of the service are described in the <a href="help.html">documentation</a>.</p>
 <p class="warn">“No match” does not prove that an object is new. Check TNS, the Minor Planet Center and the literature before you claim it.</p>
 </main>
 <footer class="wrap">
   <p>SIMBAD, VizieR and sky images: CDS, Strasbourg (images from DSS2). VSX: AAVSO. Gaia: ESA/Gaia/DPAC. SkyBoT and SsODNet: IMCCE. NED and Exoplanet Archive: NASA/IPAC. ZTF alerts: ALeRCE. OmniSky is free and independent of these services.</p>
   <p>Your entries go from your browser to these services. Positions for Gaia DR4, NED and the Exoplanet Archive pass through our relay on Cloudflare, which does not store them. Names that are found also go to the co numbering service (on Cloudflare), which saves the object, not who asked.</p>
 </footer>
-<script src="core.js?v=6"></script><script src="app.js?v=6"></script>
+<script src="core.js?v=7"></script><script src="app.js?v=7"></script>
 </body></html>
