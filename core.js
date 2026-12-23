@@ -274,10 +274,19 @@ function oneRelay(params) {
 function relayCone(s, epoch, wide, map) {
   return async (pos, rad) => {
     let r;                            // the old relay answers 404: it has not been updated yet
-    try { r = await viaRelay({ s, ra: fix(pos.ra), dec: fix(pos.dec), r: Math.min(120, rad + wide) }); }
+    const ask = radius => viaRelay({ s, ra: fix(pos.ra), dec: fix(pos.dec), r: radius });
+    let full = false;
+    try {
+      r = await ask(Math.min(120, rad + wide));
+      // 100 rows means the list was cut off. Unless it is sorted by distance, fetch the closest ones too.
+      full = r.data.length >= 100 && r.data[0].sepd === undefined;
+      if (full) r.data = (await ask(Math.min(rad, 5))).data.concat(r.data);
+    }
     catch (e) { if (/HTTP 404/.test(e.message)) return { skipped: 'not connected yet' }; throw e; }
     const hits = r.data.map(x => Object.assign(map(x), { sep: moved(pos, num(x.ra), num(x.dec), num(x.pmra || x.sy_pmra) || 0, num(x.pmdec || x.sy_pmdec) || 0, epoch) }));
-    return { host: r.host, hits: hits.filter(h => h.sep <= rad).sort((a, b) => a.sep - b.sep) };
+    const near = hits.filter(h => h.sep <= rad).sort((a, b) => a.sep - b.sep).filter((h, i, all) => i === 0 || h.name !== all[i - 1].name);
+    if (full && !near.length && rad > 5) throw new Error('too many objects here to rule one out; use a smaller radius');
+    return { host: r.host, hits: near };
   };
 }
 const ned = relayCone('ned', 2000, 0, x => ({ name: x.prefname, info: list(x.prefphytype, x.z && 'z=' + x.z) || 'object' }));
@@ -370,7 +379,7 @@ let loading = null;
 async function builtIn(text) {
   if (!g.NAMES) return null;
   if (!g.NAMES.ready()) {
-    loading = loading || get('names.json?v=13', undefined, 20000).then(t => g.NAMES.load(JSON.parse(t))).catch(() => { loading = null; });
+    loading = loading || get('names.json?v=14', undefined, 20000).then(t => g.NAMES.load(JSON.parse(t))).catch(() => { loading = null; });
     await loading;
   }
   const h = g.NAMES.find(text);
