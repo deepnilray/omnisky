@@ -3,7 +3,7 @@
 <title>How OmniSky works</title>
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=6">
 </head><body>
 <header class="nav"><div class="wrap">
   <a class="brand" href="./"><img src="icon.svg" alt="" width="34" height="34">OmniSky</a>
@@ -19,7 +19,7 @@
 <tr><td>Position with time (UT)</td><td><code>10.0 10.0 2026-12-01T18:30</code> or <code>10.0 10.0 JD2461376.27</code></td></tr>
 <tr><td>Gaia DR3 source</td><td><code>Gaia DR3 2097994370969520640</code></td></tr>
 <tr><td>co number</td><td><code>co45</code>, <code>coA-433</code></td></tr></table>
-<p>Gaia DR4 source numbers are not supported yet. Enter the position instead.</p>
+<p><code>Gaia DR4</code> followed by a source number also works. DR3 and DR4 source numbers are not interchangeable.</p>
 <h2>Verdicts</h2>
 <table><tr><th>Verdict</th><th>Meaning</th></tr>
 <tr><td>Asteroid at this position</td><td>SkyBoT places a known Solar System object within your radius at that time.</td></tr>
@@ -27,10 +27,16 @@
 <tr><td>Known variable</td><td>VSX lists a variable star within the radius.</td></tr>
 <tr><td>In SIMBAD</td><td>SIMBAD has an object within the radius.</td></tr>
 <tr><td>Only in Gaia</td><td>Gaia DR3 has a star there and nothing else listed above matched.</td></tr>
+<tr><td>In ATLAS/ZTF variable lists</td><td>The ATLAS (Heinze et al. 2018) or ZTF (Chen et al. 2020) variable catalogue has an entry there. ATLAS classes marked dubious need care.</td></tr>
+<tr><td>ZTF alerts here</td><td>ALeRCE holds ZTF alerts at this position.</td></tr>
+<tr><td>In NED</td><td>The NASA/IPAC Extragalactic Database has an object there.</td></tr>
+<tr><td>Planet host</td><td>The NASA Exoplanet Archive lists a planet around this star.</td></tr>
 <tr><td>No match</td><td>The archives that were asked returned nothing.</td></tr>
 <tr><td>Incomplete: retry</td><td>An archive did not answer, so no conclusion can be drawn.</td></tr></table>
 <h2>Limits</h2>
-<ul><li>TNS is not checked. Each result has a link to search it.</li>
+<ul><li>Pan-STARRS, AllWISE and the TESS Input Catalog are shown for information and do not change the verdict.</li>
+<li>The Minor Planet Center is not asked directly. Asteroid positions come from SkyBoT.</li>
+<li>TNS is not checked. Each result has a link to search it.</li>
 <li>Asteroids are checked only for positions with a date and time.</li>
 <li>Without a date, star positions are compared at epochs 2000 and 2016.</li>
 <li>Variables with very large proper motion may be missed in VSX.</li>
@@ -41,7 +47,7 @@
 <p>OmniSky holds no survey data of its own. If a result goes into a publication, cite the archive it came from and follow that service's acknowledgement text: SIMBAD and VizieR (CDS), VSX (AAVSO), Gaia (ESA/DPAC), SkyBoT and SsODNet (IMCCE).</p>
 </main>
 <footer class="wrap">
-  <p>SIMBAD, VizieR and sky images: CDS, Strasbourg (images from DSS2). VSX: AAVSO. Gaia: ESA/Gaia/DPAC. SkyBoT and SsODNet: IMCCE. OmniSky is free and independent of these services.</p>
-  <p>Your entries go from your browser straight to these services. Names that are found also go to the co numbering service (on Cloudflare), which saves the object, not who asked.</p>
+  <p>SIMBAD, VizieR and sky images: CDS, Strasbourg (images from DSS2). VSX: AAVSO. Gaia: ESA/Gaia/DPAC. SkyBoT and SsODNet: IMCCE. NED and Exoplanet Archive: NASA/IPAC. ZTF alerts: ALeRCE. OmniSky is free and independent of these services.</p>
+  <p>Your entries go from your browser to these services. Positions for Gaia DR4, NED and the Exoplanet Archive pass through our relay on Cloudflare, which does not store them. Names that are found also go to the co numbering service (on Cloudflare), which saves the object, not who asked.</p>
 </footer>
 </body></html>

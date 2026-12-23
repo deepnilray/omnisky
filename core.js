@@ -5,6 +5,8 @@ const HOSTS = {
   simbad: ['https://simbad.idia.ac.za/simbad/sim-tap/sync', 'https://simbad.cfa.harvard.edu/simbad/sim-tap/sync', 'https://simbad.cds.unistra.fr/simbad/sim-tap/sync'],
   vizier: ['https://vizier.cfa.harvard.edu', 'https://vizier.idia.ac.za', 'https://vizier.iucaa.in', 'https://vizier.cds.unistra.fr'],
   skybot: ['https://ssp.imcce.fr/webservices/skybot/api/conesearch.php'],
+  alerce: ['https://api.alerce.online/ztf/v1/objects/'],
+  relay: ['https://co-numbers.deepnilray2006.workers.dev/relay'],
   quaero: ['https://api.ssodnet.imcce.fr/quaero/1/sso/']
 };
 const TIMEOUT = 15000, GAP = 400, MAXROWS = 200, COOL = 600000;
@@ -136,7 +138,8 @@ async function simbadCone(pos, rad) {
 function vizURL(host, params) { return host + '/viz-bin/asu-tsv?' + new URLSearchParams(params); }
 // An empty VizieR reply also appears when a mirror lacks the table, so each host must
 // first return rows for a position known to be occupied.
-const CANARY = { 'B/vsx/vsx': '279.2347 +38.7837', 'I/355/gaiadr3': '269.4485 +4.7394' };
+const CANARY = { 'B/vsx/vsx': '279.2347 +38.7837', 'I/355/gaiadr3': '269.4485 +4.7394', 'J/AJ/156/241/table4': '108.63314 -13.38661', 'J/ApJS/249/18/table2': '0.00056 +62.10163',
+  'II/389/ps1_dr2': '291.3663 +42.7843', 'II/328/allwise': '291.3663 +42.7843', 'IV/39/tic82': '291.3663 +42.7843' };
 const proven = {};
 async function vizQuery(source, params) {
   return failover('vizier', async h => {
@@ -176,7 +179,51 @@ async function skybotCone(pos, rad) {
     sep: sepArcsec(pos.ra, pos.dec, sexa(c[2], true), sexa(c[3], false)) }));
   return { host: r.host, hits: hits.sort((a, b) => a.sep - b.sep) };
 }
-const SOURCES = [['SIMBAD', simbadCone], ['VSX variables', vsxCone], ['Gaia DR3', gaiaCone], ['Asteroids (SkyBoT)', skybotCone]];
+// further VizieR tables
+function vizTable(table, cols, map) {
+  return async (pos, rad) => {
+    const r = await vizQuery(table, Object.assign(cone(pos, rad, cols), { '-out.add': '_RAJ,_DEJ' }));
+    return { host: r.host, hits: nearest(r.data, pos, '_RAJ2000', '_DEJ2000').filter(x => x.sep <= rad + 1).map(x => Object.assign(map(x), { sep: x.sep })) };
+  };
+}
+const list = (...a) => a.filter(Boolean).join(', ');
+const atlasVar = vizTable('J/AJ/156/241/table4', 'ATOID,Class,fp-period,ls-Pday', x => ({ name: 'ATO ' + x.ATOID, info: list(x.Class && 'class ' + x.Class, (x['fp-period'] || x['ls-Pday']) && 'P=' + (x['fp-period'] || x['ls-Pday']) + ' d') }));
+const ztfVar = vizTable('J/ApJS/249/18/table2', 'ID,Type,Per', x => ({ name: x.ID, info: list(x.Type, x.Per && 'P=' + x.Per + ' d') }));
+const ps1 = vizTable('II/389/ps1_dr2', 'objID,gmag,rmag', x => ({ name: 'PS1 ' + x.objID, info: list(x.gmag && 'g=' + x.gmag, x.rmag && 'r=' + x.rmag) }));
+const wise = vizTable('II/328/allwise', 'AllWISE,W1mag,W2mag', x => ({ name: 'AllWISE ' + x.AllWISE, info: list(x.W1mag && 'W1=' + x.W1mag, x.W2mag && 'W2=' + x.W2mag) }));
+const tic = vizTable('IV/39/tic82', 'TIC,Tmag,Teff', x => ({ name: 'TIC ' + x.TIC, info: list(x.Tmag && 'T=' + x.Tmag, x.Teff && 'Teff=' + x.Teff + ' K') }));
+async function alerce(pos, rad) {
+  const r = await failover('alerce', async h => {
+    const j = JSON.parse(await get(h + '?' + new URLSearchParams({ ra: fix(pos.ra), dec: fix(pos.dec), radius: rad, page_size: 20, count: 'false' }), undefined, 30000));
+    if (!Array.isArray(j.items)) throw new Error('unexpected reply');
+    return j.items;
+  });
+  return { host: r.host, hits: r.data.map(x => ({ name: x.oid, info: x.ndet + (x.ndet == 1 ? ' detection' : ' detections') + (x.class ? ', ' + x.class : ''), sep: sepArcsec(pos.ra, pos.dec, x.meanra, x.meandec) })).filter(h => h.sep <= rad + 1).sort((a, b) => a.sep - b.sep) };
+}
+// through our own relay: these services do not let a web page read them
+async function viaRelay(params) {
+  return failover('relay', async h => {
+    const j = JSON.parse(await get(h + '?' + new URLSearchParams(params), undefined, 35000));
+    if (!Array.isArray(j.rows)) throw new Error('unexpected reply');
+    return j.rows;
+  });
+}
+function relayCone(s, epoch, wide, map) {
+  return async (pos, rad) => {
+    let r;                            // the old relay answers 404: it has not been updated yet
+    try { r = await viaRelay({ s, ra: fix(pos.ra), dec: fix(pos.dec), r: Math.min(120, rad + wide) }); }
+    catch (e) { if (/HTTP 404/.test(e.message)) return { skipped: 'not connected yet' }; throw e; }
+    const hits = r.data.map(x => Object.assign(map(x), { sep: moved(pos, num(x.ra), num(x.dec), num(x.pmra || x.sy_pmra) || 0, num(x.pmdec || x.sy_pmdec) || 0, epoch) }));
+    return { host: r.host, hits: hits.filter(h => h.sep <= rad).sort((a, b) => a.sep - b.sep) };
+  };
+}
+const ned = relayCone('ned', 2000, 0, x => ({ name: x.prefname, info: list(x.prefphytype, x.z && 'z=' + x.z) || 'object' }));
+const exo = relayCone('exo', 2015.5, WIDE, x => ({ name: x.pl_name, info: list('host ' + x.hostname, x.disc_year && 'found ' + x.disc_year) }));
+const dr4 = relayCone('dr4', 2017.5, WIDE, x => ({ name: 'Gaia DR4 ' + x.source_id, info: list(x.phot_g_mean_mag && 'G=' + Number(x.phot_g_mean_mag).toFixed(3), x.parallax && 'plx=' + Number(x.parallax).toFixed(4) + ' mas') }));
+// [name, check, short id]. The first four are always run.
+const SOURCES = [['SIMBAD', simbadCone, 'simbad'], ['VSX variables', vsxCone, 'vsx'], ['Gaia DR3', gaiaCone, 'gaia3'], ['Asteroids (SkyBoT)', skybotCone, 'skybot'],
+  ['ATLAS variables', atlasVar, 'atlas'], ['ZTF variables', ztfVar, 'ztfvar'], ['ZTF alerts (ALeRCE)', alerce, 'alerce'], ['NED', ned, 'ned'], ['Exoplanet Archive', exo, 'exo'],
+  ['Gaia DR4', dr4, 'dr4'], ['Pan-STARRS DR2', ps1, 'ps1'], ['AllWISE', wise, 'wise'], ['TESS Input Catalog', tic, 'tic']];
 
 // status: match | none | failed | skipped
 // Saved copies live in this browser only. They are shown when an archive fails.
@@ -186,8 +233,8 @@ function store(key, value) {
     localStorage.setItem('co:' + key, JSON.stringify(value));
   } catch (e) { return null; }           // storage blocked or full: carry on without it
 }
-async function checkSource(fn, pos, rad) {
-  const key = [fn.name, fix(pos.ra), fix(pos.dec), rad, pos.jd, pos.timed, pos.epoch, pos.site].join('|');
+async function checkSource(fn, pos, rad, id) {
+  const key = [id || fn.name, fix(pos.ra), fix(pos.dec), rad, pos.jd, pos.timed, pos.epoch, pos.site].join('|');
   try {
     const r = await fn(pos, rad);
     if (r.skipped) return { status: 'skipped', note: r.skipped };
@@ -208,11 +255,17 @@ function verdict(res, rad) {
   if (ast.status === 'match') found.push(ast.hits[0].sep <= (rad || 5) ? 'Asteroid at this position' : 'Asteroid within 60″: check it');
   if (vsx.status === 'match') found.push('Known variable');
   if (sim.status === 'match') found.push('In SIMBAD');
-  const dead = ['SIMBAD', 'VSX', 'Gaia', 'SkyBoT'].filter((n, i) => res[i].status === 'failed');
+  const has = i => res[i] && res[i].status === 'match';
+  if (has(4) || has(5)) found.push('In ATLAS/ZTF variable lists');
+  if (has(6)) found.push('ZTF alerts here');
+  if (has(7)) found.push('In NED');
+  if (has(8)) found.push('Planet host');
+  // Pan-STARRS, WISE and TIC list nearly every source, so they never decide the verdict
+  const dead = ['SIMBAD', 'VSX', 'Gaia', 'SkyBoT', 'ATLAS list', 'ZTF list', 'ALeRCE', 'NED', 'Exoplanet Archive', 'Gaia DR4'].filter((n, i) => res[i] && res[i].status === 'failed');
   const tail = (dead.length ? ' (' + dead.join(', ') + ' did not answer)' : '') + (ast.status === 'skipped' ? ' (asteroids not checked)' : '');
   if (found.length) return found.join(' + ') + tail;
   if (dead.length) return 'Incomplete: retry' + tail;
-  return (gaia.status === 'match' ? 'Only in Gaia' : 'No match') + tail;
+  return (gaia.status === 'match' || has(9) ? 'Only in Gaia' : 'No match') + tail;
 }
 // asteroid / planet lookup by name or number; null = not found, throws = no answer
 async function sso(text) {
@@ -298,6 +351,14 @@ async function resolve(text) {
 }
 async function lookup(text) {
   const t = text.trim(), co = parseCo(t);
+  const g4 = t.match(/^gaia\s*dr4\s+(\d{5,19})$/i);
+  if (g4) {                        // DR4 source numbers are their own set; no co number is given for them yet
+    let r;
+    try { r = await viaRelay({ s: 'dr4', id: g4[1] }); }
+    catch (e) { if (/HTTP 404/.test(e.message)) throw new Error('Gaia DR4 is not connected yet; enter the position instead'); throw e; }
+    if (!r.data.length) return null;
+    return { pos: { ra: num(r.data[0].ra), dec: num(r.data[0].dec), jd: null, epoch: 2017.5 }, label: 'Gaia DR4 ' + g4[1] };
+  }
   const gm = t.match(/^gaia\s*(dr3)\s+(\d{5,19})$/i);
   if ((co && co.gaia) || gm) {
     const id = co ? co.gaia : gm[2];

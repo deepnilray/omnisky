@@ -23,14 +23,15 @@ function links(pos, line, rad) {
     link('https://simbad.cds.unistra.fr/simbad/sim-coo?Coord=' + q + '&Radius=' + rad + '&Radius.unit=arcsec', 'SIMBAD') +
     link('https://vizier.cds.unistra.fr/viz-bin/VizieR?-c=' + q + '&-c.rs=' + rad, 'VizieR') +
     link('https://aladin.cds.unistra.fr/AladinLite/?target=' + q + '&fov=0.1', 'Sky map') +
-    link('https://www.wis-tns.org/search?ra=' + pos.ra.toFixed(6) + '&decl=' + pos.dec.toFixed(6) + '&radius=' + rad + '&coords_unit=arcsec', 'Check TNS') + share(line) + '</div>';
+    link('https://www.wis-tns.org/search?ra=' + pos.ra.toFixed(6) + '&decl=' + pos.dec.toFixed(6) + '&radius=' + rad + '&coords_unit=arcsec', 'Check TNS') +
+    link('https://irsa.ipac.caltech.edu/cgi-bin/ZTF/nph_light_curves?POS=CIRCLE+' + pos.ra.toFixed(6) + '+' + pos.dec.toFixed(6) + '+0.0014&FORMAT=csv', 'ZTF light-curve data') +
+    link('https://fallingstar-data.com/forcedphot/', 'ATLAS photometry (login)') + share(line) + '</div>';
 }
 const share = line => '<button type="button" data-copy="' + esc(location.origin + location.pathname + '?q=' + encodeURIComponent(line)) + '">Copy link</button>';
 const head = (title, co, note, pos) => '<div class="head"><div><h2>' + esc(String(title).replace(/(^|· )(V\*|\*|NAME) +/, '$1')) + '</h2>' + (co ? '<span class="co">' + esc(co) + '</span>' : '') + note + '</div>' + (pos ? skyImage(pos) : '') + '</div>';
 async function one(line, rad, card, idx) {
   const rec = { input: line, radius_arcsec: rad, checked_utc: new Date().toISOString() };
   const fail = text => { rec.verdict = text; card.innerHTML = head(line, '', '<p class="verdict">' + esc(text) + '</p>'); report[idx] = rec; };
-  if (/^gaia\s*dr4\b/i.test(line)) return fail('Gaia DR4 source numbers are not supported yet. Enter the position instead.');
   let pos = CO.parsePosition(line), label = '', co = '', also = '';
   if (/^coU/i.test(line) && !pos) return fail('Provisional coU name not understood');
   if (!pos && /^[+-]?\d+([.:]\d+)?[ ,;:h]+[+-]?\d/.test(line)) return fail('This looks like a position but the format was not understood');
@@ -55,7 +56,8 @@ async function one(line, rad, card, idx) {
     label = (m >= 1 && m <= 110 && !/^M ?\d+$/i.test(r.label) ? 'M' + m + ' · ' : '') + r.label;
   }
   pos.site = $('site').value.trim() || '500';
-  const res = CO.SOURCES.map(() => null);
+  const used = CO.SOURCES.slice(0, $('more').checked ? CO.SOURCES.length : 4);
+  const res = used.map(() => null);
   // only when every check answered, asteroids included
   const prov = () => res.every(Boolean) && CO.verdict(res, rad) === 'No match' ? CO.coU(pos.ra, pos.dec) : '';
   // the image is drawn once; only the verdict and tiles change as answers arrive
@@ -63,13 +65,13 @@ async function one(line, rad, card, idx) {
   const draw = () => {
     card.querySelector('.verdict').textContent = res.every(Boolean) ? CO.verdict(res, rad) : 'checking…';
     const p = card.querySelector('.prov'); p.textContent = prov() ? 'provisional: ' + prov() : ''; p.hidden = !prov();
-    card.querySelector('.tiles tbody').innerHTML = CO.SOURCES.map(([name], i) => tile(name, res[i])).join('');
+    card.querySelector('.tiles tbody').innerHTML = used.map(([name], i) => (i === 4 ? '<tr class="group"><th colspan="2">More archives</th></tr>' : '') + tile(name, res[i])).join('');
   };
   draw();
-  await Promise.all(CO.SOURCES.map(async ([, fn], i) => { res[i] = await CO.checkSource(fn, pos, rad); draw(); }));
+  await Promise.all(used.map(async ([, fn, id], i) => { res[i] = await CO.checkSource(fn, pos, rad, id); draw(); }));
   rec.ra_deg = pos.ra; rec.dec_deg = pos.dec; rec.jd = pos.jd; rec.observatory = pos.site; rec.verdict = CO.verdict(res, rad);
   if (prov()) rec.co_id = prov();
-  CO.SOURCES.forEach(([name], i) => {
+  used.forEach(([name], i) => {
     const r = res[i];
     rec[name] = r.status === 'match' ? r.hits.map(h => h.name + ' (' + h.sep.toFixed(1) + '")').join('; ') + ' [' + r.host + ']' : r.status === 'none' ? 'no match [' + r.host + ']' : r.status + ': ' + r.note;
   });

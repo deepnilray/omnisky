@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=6">
 </head><body>
 <header class="nav"><div class="wrap">
   <a class="brand" href="./"><img src="icon.svg" alt="" width="34" height="34">OmniSky</a>
@@ -16,13 +16,14 @@
 </div></header>
 <main class="wrap">
 <h1>Check before you claim</h1>
-<p class="lead">Object Mapping and Identification for the Sky. Paste up to 200 candidates and see what SIMBAD, VSX, Gaia DR3 and the asteroid service already have there, with a dated report to keep.</p>
+<p class="lead">Object Mapping and Identification for the Sky. Paste up to 200 candidates and see what SIMBAD, VSX, Gaia, ZTF, ATLAS, NED and more already have there, with a dated report to keep.</p>
 <form id="form">
   <label for="in">Names, IDs or positions, one per line</label>
   <textarea id="in" rows="4" placeholder="Vega&#10;Ceres&#10;279.23473 38.78369&#10;83.82208 -5.39111 2026-12-01T18:30" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
   <div class="controls">
     <label for="rad">Search radius<select id="rad"><option value="2">2 arcsec</option><option value="5" selected>5 arcsec</option><option value="15">15 arcsec</option><option value="30">30 arcsec</option></select></label>
     <label for="site">MPC observatory code<input id="site" value="500" size="3" maxlength="3"></label>
+    <label class="box"><input id="more" type="checkbox" checked>More archives (slower)</label>
     <button id="go" class="primary">Check</button>
     <button id="stop" type="button" hidden>Stop</button>
   </div>
@@ -33,12 +34,12 @@
 <div id="summary"></div>
 <div id="out"></div>
 <h2>What you get</h2>
-<p>One paste is checked against SIMBAD, the VSX variable star index, Gaia DR3 and, for positions with a date and time, the SkyBoT asteroid service. An archive that does not answer is reported as such, never as “no match”. The report records each verdict, the server that answered, the radius and the time of the check.</p>
+<p>One paste is checked against SIMBAD, VSX, Gaia DR3 and DR4, ATLAS and ZTF variable lists, ZTF alerts, NED, the NASA Exoplanet Archive, Pan-STARRS, AllWISE, the TESS Input Catalog and, for positions with a date and time, the SkyBoT asteroid service. A source marked “not connected yet” was not checked. An archive that does not answer is reported as such, never as “no match”. The report records each verdict, the server that answered, the radius and the time of the check.</p>
 <p class="warn">“No match” does not prove that an object is new. Check TNS, the Minor Planet Center and the literature before you claim it.</p>
 </main>
 <footer class="wrap">
-  <p>SIMBAD, VizieR and sky images: CDS, Strasbourg (images from DSS2). VSX: AAVSO. Gaia: ESA/Gaia/DPAC. SkyBoT and SsODNet: IMCCE. OmniSky is free and independent of these services.</p>
-  <p>Your entries go from your browser straight to these services. Names that are found also go to the co numbering service (on Cloudflare), which saves the object, not who asked.</p>
+  <p>SIMBAD, VizieR and sky images: CDS, Strasbourg (images from DSS2). VSX: AAVSO. Gaia: ESA/Gaia/DPAC. SkyBoT and SsODNet: IMCCE. NED and Exoplanet Archive: NASA/IPAC. ZTF alerts: ALeRCE. OmniSky is free and independent of these services.</p>
+  <p>Your entries go from your browser to these services. Positions for Gaia DR4, NED and the Exoplanet Archive pass through our relay on Cloudflare, which does not store them. Names that are found also go to the co numbering service (on Cloudflare), which saves the object, not who asked.</p>
 </footer>
-<script src="core.js?v=4"></script><script src="app.js?v=4"></script>
+<script src="core.js?v=6"></script><script src="app.js?v=6"></script>
 </body></html>
