@@ -4,13 +4,53 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let report = [], running = false, stopped = false;
 const link = (href, text) => '<a href="' + esc(href) + '" target="_blank" rel="noopener">' + text + '</a>';
-function tile(name, r) {
-  const t = (cls, body, host) => '<tr class="' + cls + '"><th scope="row">' + esc(name) + '</th><td>' + body + (host ? '<small class="host">' + esc(host) + '</small>' : '') + '</td></tr>';
+// the archive's own page for one match
+function origin(name, h) {
+  const e = encodeURIComponent, n = String(h.name);
+  const viz = (table, col, v) => 'https://vizier.cds.unistra.fr/viz-bin/VizieR-3?-source=' + e(table) + '&-out.all&' + col + '=' + e(v);
+  const jpl = 'https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=';
+  switch (name) {
+    case 'SIMBAD': return 'https://simbad.cds.unistra.fr/simbad/sim-id?Ident=' + e(n);
+    case 'VSX variables': return 'https://vsx.aavso.org/index.php?view=results.get&ident=' + e(n);
+    case 'Gaia DR3': return viz('I/355/gaiadr3', 'Source', n.replace('Gaia DR3 ', ''));
+    case 'Asteroids (SkyBoT)': { const m = n.match(/^\((\d+)\)/); return jpl + e(m ? m[1] : n); }
+    case 'TNS transients': return 'https://www.wis-tns.org/object/' + e(n.trim().split(/\s+/).pop());
+    case 'ATLAS variables': return viz('J/AJ/156/241/table4', 'ATOID', n.replace('ATO ', ''));
+    case 'ZTF variables': return viz('J/ApJS/249/18/table2', 'ID', n);
+    case 'ZTF alerts (ALeRCE)': return 'https://alerce.online/object/' + e(n);
+    case 'NED': return 'https://ned.ipac.caltech.edu/byname?objname=' + e(n);
+    case 'Exoplanet Archive': return 'https://exoplanetarchive.ipac.caltech.edu/overview/' + e(n);
+    case 'Gaia DR4': return 'https://gea.esac.esa.int/tap-server/tap/sync?REQUEST=doQuery&LANG=ADQL&FORMAT=votable_plain&QUERY=' + e('SELECT * FROM gaiadr4.gaia_source WHERE source_id=' + n.replace('Gaia DR4 ', ''));
+    case 'Pan-STARRS DR2': return viz('II/389/ps1_dr2', 'objID', n.replace('PS1 ', ''));
+    case 'AllWISE': return viz('II/328/allwise', 'AllWISE', n.replace('AllWISE ', ''));
+    case 'TESS Input Catalog': return viz('IV/39/tic82', 'TIC', n.replace('TIC ', ''));
+  }
+  return '';
+}
+// the archive's own page for this position, so a row can be opened even with no match
+function site(name, pos, rad) {
+  const e = encodeURIComponent, at = pos.ra.toFixed(6) + ' ' + (pos.dec >= 0 ? '+' : '') + pos.dec.toFixed(6);
+  const viz = table => 'https://vizier.cds.unistra.fr/viz-bin/VizieR-3?-source=' + e(table) + '&-out.all&-c=' + e(at) + '&-c.rs=' + rad;
+  const tables = { 'VSX variables': 'B/vsx/vsx', 'Gaia DR3': 'I/355/gaiadr3', 'ATLAS variables': 'J/AJ/156/241/table4', 'ZTF variables': 'J/ApJS/249/18/table2', 'Pan-STARRS DR2': 'II/389/ps1_dr2', 'AllWISE': 'II/328/allwise', 'TESS Input Catalog': 'IV/39/tic82' };
+  if (tables[name]) return viz(tables[name]);
+  switch (name) {
+    case 'SIMBAD': return 'https://simbad.cds.unistra.fr/simbad/sim-coo?Coord=' + e(at) + '&Radius=' + rad + '&Radius.unit=arcsec';
+    case 'Asteroids (SkyBoT)': return 'https://ssp.imcce.fr/webservices/skybot/';
+    case 'TNS transients': return 'https://www.wis-tns.org/search?ra=' + pos.ra.toFixed(6) + '&decl=' + pos.dec.toFixed(6) + '&radius=' + rad + '&coords_unit=arcsec';
+    case 'ZTF alerts (ALeRCE)': return 'https://alerce.online/';
+    case 'NED': return 'https://ned.ipac.caltech.edu/';
+    case 'Exoplanet Archive': return 'https://exoplanetarchive.ipac.caltech.edu/';
+    case 'Gaia DR4': return 'https://gea.esac.esa.int/archive/';
+  }
+  return '';
+}
+function tile(name, r, pos, rad) {
+  const t = (cls, body, host) => '<tr class="' + cls + '"><th scope="row">' + esc(name) + (site(name, pos, rad) ? '<small class="open">' + link(site(name, pos, rad), 'Open ↗') + '</small>' : '') + '</th><td>' + body + (host ? '<small class="host">' + esc(host) + '</small>' : '') + '</td></tr>';
   if (!r) return t('', 'checking…');
   if (r.status === 'none') return t('', 'no match ', r.host);
   if (r.status === 'failed') return t('failed', 'did not answer<br><small>' + esc(r.note) + '</small>');
   if (r.status === 'skipped') return t('skipped', esc(r.note));
-  const list = r.hits.slice(0, 3).map(h => '<p>' + esc(h.name) + ' <small>' + esc(h.info) + '; ' + h.sep.toFixed(1) + '″' + (h.co ? '; ' + esc(h.co) : '') + '</small></p>').join('');
+  const list = r.hits.slice(0, 3).map(h => '<p>' + (origin(name, h) ? link(origin(name, h), esc(h.name) + ' ↗') : esc(h.name)) + ' <small>' + esc(h.info) + '; ' + h.sep.toFixed(1) + '″' + (h.co ? '; ' + esc(h.co) : '') + '</small></p>').join('');
   return t('match', list + (r.hits.length > 3 ? '<small>+' + (r.hits.length - 3) + ' more </small>' : ''), r.host);
 }
 function skyImage(pos) {
@@ -32,7 +72,8 @@ const head = (title, co, note, pos) => '<div class="head"><div><h2>' + esc(Strin
 const meant = line => { const s = window.NAMES ? NAMES.suggest(line) : []; return s.length ? 'Did you mean ' + s.join(', ') + '? ' : ''; };
 async function one(line, rad, card, idx) {
   const rec = { input: line, radius_arcsec: rad, checked_utc: new Date().toISOString() };
-  const fail = text => { rec.verdict = text; card.innerHTML = head(line, '', '<p class="verdict">' + esc(text) + '</p>'); report[idx] = rec; };
+  const fail = text => { rec.verdict = text; const q = encodeURIComponent(line); card.innerHTML = head(line, '', '<p class="verdict">' + esc(text) + '</p>') +
+    '<div class="links">' + link('https://simbad.cds.unistra.fr/simbad/sim-id?Ident=' + q, 'SIMBAD ↗') + link('https://ned.ipac.caltech.edu/byname?objname=' + q, 'NED ↗') + link('https://vsx.aavso.org/index.php?view=results.get&ident=' + q, 'VSX ↗') + '</div>'; report[idx] = rec; };
   let pos = CO.parsePosition(line), label = '', co = '', also = '';
   if (/^coU/i.test(line) && !pos) return fail('Provisional coU name not understood');
   if (!pos && /^[+-]?\d+([.:]\d+)?[ ,;:h]+[+-]?\d/.test(line)) return fail('This looks like a position but the format was not understood');
@@ -48,7 +89,7 @@ async function one(line, rad, card, idx) {
       const o = r.asteroid, num = (String(r.label).match(/^\((\d+)\)/) || [])[1];
       rec.verdict = 'Solar System object: ' + r.label + (o.type ? ' (' + o.type + ')' : '');
       card.innerHTML = head(r.label, r.co, '<p class="verdict">Known Solar System object' + (o.type ? ': ' + esc(o.type) : '') + '</p>') + also +
-        '<div class="links">' + (num ? link('https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=' + num, 'Orbit (JPL)') : '') + share(line) + '</div>';
+        '<div class="links">' + link(origin('Asteroids (SkyBoT)', { name: num ? '(' + num + ')' : r.label }), 'Orbit (JPL)') + share(line) + '</div>';
       report[idx] = rec;
       return;
     }
@@ -66,7 +107,7 @@ async function one(line, rad, card, idx) {
   const draw = () => {
     card.querySelector('.verdict').textContent = res.every(Boolean) ? CO.verdict(res, rad) : 'checking…';
     const p = card.querySelector('.prov'); p.textContent = prov() ? 'provisional: ' + prov() : ''; p.hidden = !prov();
-    card.querySelector('.tiles tbody').innerHTML = used.map(([name], i) => (i === 5 ? '<tr class="group"><th colspan="2">More archives</th></tr>' : '') + tile(name, res[i])).join('');
+    card.querySelector('.tiles tbody').innerHTML = used.map(([name], i) => (i === 5 ? '<tr class="group"><th colspan="2">More archives</th></tr>' : '') + tile(name, res[i], pos, rad)).join('');
   };
   draw();
   await Promise.all(used.map(async ([, fn, id], i) => { res[i] = await CO.checkSource(fn, pos, rad, id); draw(); }));
