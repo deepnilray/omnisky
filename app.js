@@ -49,7 +49,9 @@ async function one(line, rad, card) {
       report.push(rec);
       return;
     }
-    pos = r.pos; label = r.label; co = r.co || '';
+    pos = r.pos; co = r.co || '';
+    const m = +(co.match(/^co(\d+)$/) || [])[1];
+    label = (m >= 1 && m <= 110 && !/^M ?\d+$/i.test(r.label) ? 'M' + m + ' · ' : '') + r.label;
   }
   pos.site = $('site').value.trim() || '500';
   const res = CO.SOURCES.map(() => null);
