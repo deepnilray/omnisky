@@ -3,9 +3,16 @@
 const fs = require('fs');
 function apply(rows, pos) {
   let n = 0;
+  const moved = new Map();                 // a host's old position -> its new one
   for (const r of rows) {
     const h = r[3].map(k => (k.match(/^hip(\d+)$/) || [])[1]).find(Boolean);
-    if (h && pos[h]) { r[1] = pos[h][0]; r[2] = pos[h][1]; n++; }
+    if (!h || !pos[h] || (r[1] === pos[h][0] && r[2] === pos[h][1])) continue;
+    moved.set(r[1] + ' ' + r[2], pos[h]); r[1] = pos[h][0]; r[2] = pos[h][1]; n++;
+  }
+  // planet rows carry no HIP number but share their host's old position
+  for (const r of rows) {
+    const p = moved.get(r[1] + ' ' + r[2]);
+    if (p) { r[1] = p[0]; r[2] = p[1]; n++; }
   }
   return n;
 }

@@ -436,6 +436,8 @@ async function resolve(text) {
     // (Proxima Centauri is ~18" off), so fast-moving stars were missed. Ask the archives first
     // and use the built-in position only when they are slow or down.
     const local = !parseCo(text.trim()) && await builtIn(text);
+    // every SIMBAD mirror failed in the last 10 minutes: do not make each name in a long list wait again
+    if (local && HOSTS.simbad.every(h => down[h] > Date.now())) return await addNumber(local, 5000);
     let r = null;
     if (local) r = await Promise.race([lookup(text).catch(() => null), new Promise(ok => setTimeout(() => ok(null), LOCALWAIT))]);
     else r = await lookup(text);

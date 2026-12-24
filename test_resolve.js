@@ -24,6 +24,9 @@ const CO = require(path.join(dir, 'core.js'));
   r = await CO.resolve('Sirius');
   console.log('SIMBAD down:', r.label, r.pos.ra, r.pos.dec);
   if (r.label !== 'Sirius') throw new Error('no built-in fallback');
+  await CO.resolve('Vega');                        // marks the last mirror as down
+  const t0 = Date.now(); r = await CO.resolve('Altair');
+  if (r.label !== 'Altair' || Date.now() - t0 > 3000) throw new Error('slow during a full outage');
   console.log('ok');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
