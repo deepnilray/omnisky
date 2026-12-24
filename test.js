@@ -19,6 +19,11 @@ a.strictEqual(CO.parsePosition('10 20 2026-02-30 12:00'),null); a.strictEqual(CO
 a.strictEqual(CO.parseCo('Cogshall'),null);
 const N=require('./names.js'); N.load(require('./names.json'));
 a.strictEqual(N.find('HD 189733 B'),null); a(N.find('HD 189733 b')); a(N.find('HD 189733'));
+// verdict: distance shown past 1", no asteroid note for names
+const m=(sep)=>({status:'match',hits:[{sep}],host:'x'}), no={status:'none'}, sk={status:'skipped',note:''};
+a.strictEqual(CO.verdict([no,m(4.4),no,sk,no],5,{named:true}),'Known variable 4.4″ away');
+a.strictEqual(CO.verdict([m(0.3),no,no,sk,no],5,{named:true}),'In SIMBAD');
+a.strictEqual(CO.verdict([m(0.3),no,no,sk,no],5),'In SIMBAD (asteroids not checked)');
 // built-in positions of fast-moving stars are at epoch J2000 (Gaia DR3/Hipparcos), within 1" of SIMBAD
 const sep=(p,ra,dec)=>CO.sepArcsec(p.ra,p.dec,ra,dec);
 a(sep(N.find('Proxima Centauri'),217.42895,-62.67949)<1); a(sep(N.find("Kapteyn's Star"),77.91909,-45.01841)<1);

@@ -69,12 +69,18 @@ function links(pos, line, rad) {
 }
 const share = line => '<button type="button" data-copy="' + esc(location.origin + location.pathname + '?q=' + encodeURIComponent(line)) + '">Copy link</button>';
 const head = (title, co, note, pos) => '<div class="head"><div><h2>' + esc(String(title).replace(/(^|· )(V\*|\*|NAME) +/, '$1')) + '</h2>' + (co ? '<span class="co">' + esc(co) + '</span>' : '') + note + '</div>' + (pos ? skyImage(pos) : '') + '</div>';
+// one line at the top while SIMBAD, the main source, is not answering; cleared when it answers again
+function simbadState(r) {
+  if (!r || r.status === 'skipped') return;
+  $('down').hidden = r.status !== 'failed' || /saved copy/.test(r.host || '');
+}
 const meant = line => { const s = window.NAMES ? NAMES.suggest(line) : []; return s.length ? 'Did you mean ' + s.join(', ') + '? ' : ''; };
 async function one(line, rad, card, idx) {
   const rec = { input: line, radius_arcsec: rad, checked_utc: new Date().toISOString() };
   const fail = text => { rec.verdict = text; const q = encodeURIComponent(line); card.innerHTML = head(line, '', '<p class="verdict">' + esc(text) + '</p>') +
     '<div class="links">' + link('https://simbad.cds.unistra.fr/simbad/sim-id?Ident=' + q, 'SIMBAD ↗') + link('https://ned.ipac.caltech.edu/byname?objname=' + q, 'NED ↗') + link('https://vsx.aavso.org/index.php?view=results.get&ident=' + q, 'VSX ↗') + '</div>'; report[idx] = rec; };
   let pos = CO.parsePosition(line), label = '', co = '', also = '';
+  const named = !pos;
   if (/^coU/i.test(line) && !pos) return fail('Provisional coU name not understood');
   if (!pos && /^[+-]?\d+([.:]\d+)?[ ,;:h]+[+-]?\d/.test(line)) return fail(/\d{4}-\d\d-\d\d|JD/i.test(line)
     ? 'The date or time was not understood. Use YYYY-MM-DD HH:MM in UT, or JD, and check that the day exists'
@@ -82,7 +88,7 @@ async function one(line, rad, card, idx) {
   if (!pos) {
     card.innerHTML = head(line, '', '<p class="verdict">looking up the name…</p>');
     let r;
-    try { r = await CO.resolve(line); } catch (e) { return fail('Lookup failed: ' + e.message + '. This is not “no match” — try again. ' + meant(line)); }
+    try { r = await CO.resolve(line); } catch (e) { if (/SIMBAD/.test(e.message)) simbadState({ status: 'failed' }); return fail('Lookup failed: ' + e.message + '. This is not “no match” — try again. ' + meant(line)); }
     if (!r) return fail('Not found by this name in the built-in list, SIMBAD, NED, SsODNet or VSX (TNS not checked). ' + meant(line) + 'Check the spelling, or enter a position.');
     const names = [...new Set(r.names || [])];
     if (names.length) { also = '<details><summary>' + names.length + ' other names</summary><small>' + names.map(esc).join('<br>') + '</small></details>'; rec.names = names.join('; '); }
@@ -104,17 +110,17 @@ async function one(line, rad, card, idx) {
   const used = CO.SOURCES.slice(0, $('more').checked ? CO.SOURCES.length : 5);
   const res = used.map(() => null);
   // only when every check answered, asteroids included
-  const prov = () => res.every(Boolean) && CO.verdict(res, rad) === 'No match' ? CO.coU(pos.ra, pos.dec) : '';
+  const prov = () => res.every(Boolean) && CO.verdict(res, rad, { named }) === 'No match' ? CO.coU(pos.ra, pos.dec) : '';
   // the image is drawn once; only the verdict and tiles change as answers arrive
   card.innerHTML = head(label || line, co, '<span class="co prov" hidden></span><p class="verdict"></p>', pos) + '<table class="tiles"><tbody></tbody></table>' + also + links(pos, line, rad);
   const draw = () => {
-    card.querySelector('.verdict').textContent = res.every(Boolean) ? CO.verdict(res, rad) : 'checking…';
+    card.querySelector('.verdict').textContent = res.every(Boolean) ? CO.verdict(res, rad, { named }) : 'checking…';
     const p = card.querySelector('.prov'); p.textContent = prov() ? 'provisional: ' + prov() : ''; p.hidden = !prov();
     card.querySelector('.tiles tbody').innerHTML = used.map(([name], i) => (i === 5 ? '<tr class="group"><th colspan="2">More archives</th></tr>' : '') + tile(name, res[i], pos, rad)).join('');
   };
   draw();
-  await Promise.all(used.map(async ([, fn, id], i) => { res[i] = await CO.checkSource(fn, pos, rad, id); draw(); }));
-  rec.ra_deg = pos.ra; rec.dec_deg = pos.dec; rec.jd = pos.jd; rec.observatory = pos.site; rec.verdict = CO.verdict(res, rad);
+  await Promise.all(used.map(async ([, fn, id], i) => { res[i] = await CO.checkSource(fn, pos, rad, id); if (i === 0) simbadState(res[0]); draw(); }));
+  rec.ra_deg = pos.ra; rec.dec_deg = pos.dec; rec.jd = pos.jd; rec.observatory = pos.site; rec.verdict = CO.verdict(res, rad, { named });
   if (prov()) rec.co_id = prov();
   used.forEach(([name], i) => {
     const r = res[i];
@@ -130,7 +136,7 @@ async function run() {
   const site = $('site').value.trim().toUpperCase() || '500';
   if (!/^[A-Z0-9]{3}$/.test(site)) { $('msg').textContent = 'The observatory code must be three letters or digits, for example 500.'; return; }
   $('site').value = site;
-  running = true; stopped = false; CO.resume(); $('stop').hidden = lines.length < 2; $('summary').innerHTML = ''; $('go').disabled = true; $('csv').hidden = true; report = [];
+  running = true; stopped = false; CO.resume(); $('down').hidden = true; $('stop').hidden = lines.length < 2; $('summary').innerHTML = ''; $('go').disabled = true; $('csv').hidden = true; report = [];
   await ready;
   const rad = Number($('rad').value);
   history.replaceState(null, '', lines.length === 1 ? '?q=' + encodeURIComponent(lines[0]) : location.pathname);
