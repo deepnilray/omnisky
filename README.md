@@ -1,6 +1,6 @@
 # OmniSky: Object Mapping and Identification for the Sky
 
-**Is my object already known?** OmniSky answers with one check across 14 archives, for up to 200 names, IDs or sky positions at once.
+**Is my object already known?** OmniSky answers with one check across 19 archives, for up to 200 names, IDs or sky positions at once.
 
 **Live:** https://omnisky.tech
 
@@ -29,6 +29,11 @@ Each result gives a verdict (for example "Known variable + In SIMBAD", "Only in 
 | ZTF alerts (ALeRCE) | Objects with ZTF alerts |
 | NED | Extragalactic objects |
 | NASA Exoplanet Archive | Confirmed planets and their host stars |
+| Gaia EDR3 white dwarfs (Gentile Fusillo et al. 2021) | High-confidence white dwarf candidates |
+| ATNF Pulsar Catalogue | Known pulsars |
+| Ritter & Kolb catalogue | Cataclysmic variables and X-ray binaries |
+| Catalina periodic variables (Drake et al. 2014) | Periodic variable catalogue |
+| eROSITA eRASS1 (Merloni et al. 2024) | X-ray sources, western Galactic hemisphere |
 | Pan-STARRS DR2, AllWISE, TESS Input Catalog | Source lists, shown for information |
 
 Names are resolved through SIMBAD, NED, SsODNet, VSX and a built-in list of about 40,000 stars, deep-sky objects and planets that still works when the archives are down. Queries go straight from your browser to the archives; NED, the Exoplanet Archive and Gaia DR4 pass through a small Cloudflare relay that stores nothing.
