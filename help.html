@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OmniSky documentation</title>
-<meta name="description" content="How OmniSky works: accepted inputs, the 14 archives it queries, what each verdict means, its limits, co numbers, and how to cite the data.">
+<meta name="description" content="How OmniSky works: accepted inputs, the 19 archives it queries, what each verdict means, its limits, co numbers, and how to cite the data.">
 <link rel="canonical" href="https://omnisky.tech/help.html">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="style.css?v=20">
 </head><body>
 <header class="nav"><div class="wrap">
   <a class="brand" href="./"><img src="icon.svg" alt="" width="34" height="34">OmniSky</a>
@@ -43,7 +43,12 @@
 <tr><td>NED</td><td>Extragalactic objects</td><td>NASA/IPAC, through our relay</td></tr>
 <tr><td>Exoplanet Archive</td><td>Confirmed planets and hosts</td><td>NASA/IPAC, through our relay</td></tr>
 <tr><td>Gaia DR4</td><td>Source positions, motions, brightness</td><td>ESA, through our relay</td></tr>
-<tr><td>Pan-STARRS DR2, AllWISE, TESS Input Catalog</td><td>Photometry and source lists</td><td>VizieR</td></tr></table>
+<tr><td>Pan-STARRS DR2, AllWISE, TESS Input Catalog</td><td>Photometry and source lists</td><td>VizieR</td></tr>
+<tr><td>White dwarfs</td><td>Gentile Fusillo et al. (2021) Gaia EDR3 catalogue</td><td>VizieR</td></tr>
+<tr><td>Pulsars</td><td>ATNF Pulsar Catalogue, searched within at least 5″</td><td>VizieR</td></tr>
+<tr><td>CVs and X-ray binaries</td><td>Ritter and Kolb catalogue, searched within at least 3″</td><td>VizieR</td></tr>
+<tr><td>Catalina variables</td><td>Drake et al. (2014) periodic variables</td><td>VizieR</td></tr>
+<tr><td>X-ray (eRASS1)</td><td>eROSITA first all-sky survey, western Galactic hemisphere only, searched within at least 10″</td><td>VizieR</td></tr></table>
 <p>A source marked “not connected yet” has not been checked. The Minor Planet Center is not queried.</p>
 <h2 id="verdicts">Verdicts</h2>
 <table><tr><th>Verdict</th><th>Meaning</th></tr>
@@ -53,10 +58,14 @@
 <tr><td>In SIMBAD</td><td>SIMBAD has an object within the radius.</td></tr>
 <tr><td>Only in Gaia</td><td>Gaia DR3 has a star there and nothing else listed above matched.</td></tr>
 <tr><td>On TNS</td><td>TNS has a reported object within about 3 arcseconds.</td></tr>
-<tr><td>In ATLAS/ZTF variable lists</td><td>The ATLAS (Heinze et al. 2018) or ZTF (Chen et al. 2020) variable catalogue has an entry there. ATLAS classes marked dubious need care.</td></tr>
+<tr><td>In ATLAS/ZTF/Catalina variable lists</td><td>The ATLAS (Heinze et al. 2018), ZTF (Chen et al. 2020) or Catalina (Drake et al. 2014) variable catalogue has an entry there. ATLAS classes marked dubious need care.</td></tr>
 <tr><td>ZTF alerts here</td><td>ALeRCE holds ZTF alerts at this position.</td></tr>
 <tr><td>In NED</td><td>The NASA/IPAC Extragalactic Database has an object there.</td></tr>
 <tr><td>Planet host</td><td>The NASA Exoplanet Archive lists a planet around this star.</td></tr>
+<tr><td>Known white dwarf</td><td>The Gentile Fusillo et al. (2021) catalogue lists a white dwarf candidate there. Its probability is in the details.</td></tr>
+<tr><td>Known pulsar</td><td>The ATNF catalogue lists a pulsar there.</td></tr>
+<tr><td>Known CV or X-ray binary</td><td>The Ritter and Kolb catalogue lists a cataclysmic variable, X-ray binary or related system there.</td></tr>
+<tr><td>X-ray source (eRASS1)</td><td>eROSITA detected an X-ray source there. eROSITA positions are uncertain by several arcseconds, so check the distance.</td></tr>
 <tr><td>No match</td><td>The archives that were asked returned nothing.</td></tr>
 <tr><td>Incomplete: retry</td><td>An archive did not answer, so no conclusion can be drawn.</td></tr></table>
 <p>When the closest match is more than 1″ from your position, the verdict says how far, as in “Known variable 4.4″ away”, because it may be a neighbouring object rather than yours. For a position without a date and time, the verdict also notes that asteroids were not checked.</p>
@@ -71,6 +80,7 @@
 <li>Without a date, star positions are compared at epochs 2000 and 2016.</li>
 <li>In the built-in name list, the 465 stars moving 0.4″ a year or more use Gaia DR3 positions (or Hipparcos, for stars Gaia lacks) carried to epoch J2000.</li>
 <li>Variables with very large proper motion may be missed in VSX.</li>
+<li>Two ZTF variable catalogues are not checked yet: ZVAR, whose service needs a login, and SCoPe (Healy et al. 2024), which is published as files, not as a searchable table. A short-period variable listed only there will not show as a known variable. For example, the white dwarf WDJ021409.34-121202.14 shows as a known white dwarf, but not its 22.78 and 45.56 minute periods from those catalogues.</li>
 <li>When an archive fails, a match saved earlier in your browser may be shown, marked as a saved copy.</li></ul>
 <h2 id="co">co numbers</h2>
 <p><code>co1</code> to <code>co110</code> are the Messier objects. Any other object found by name gets the next number once an archive confirms it, and keeps it under all its names.</p>

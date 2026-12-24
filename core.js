@@ -170,7 +170,8 @@ function vizURL(host, params) { return host + '/viz-bin/asu-tsv?' + new URLSearc
 // An empty VizieR reply also appears when a mirror lacks the table, so each host must
 // first return rows for a position known to be occupied.
 const CANARY = { 'B/vsx/vsx': '279.2347 +38.7837', 'I/355/gaiadr3': '269.4485 +4.7394', 'J/AJ/156/241/table4': '108.63314 -13.38661', 'J/ApJS/249/18/table2': '0.00056 +62.10163',
-  'II/389/ps1_dr2': '291.3663 +42.7843', 'II/328/allwise': '291.3663 +42.7843', 'I/345/gaia2': '269.4485 +4.7394', 'IV/39/tic82': '291.3663 +42.7843' };
+  'II/389/ps1_dr2': '291.3663 +42.7843', 'II/328/allwise': '291.3663 +42.7843', 'I/345/gaia2': '269.4485 +4.7394', 'IV/39/tic82': '291.3663 +42.7843',
+  'J/MNRAS/508/3877/maincat': '33.53891 -12.20059', 'B/psr/psr': '83.63322 +22.01446', 'B/cb/cbdata': '278.01875 -29.38667', 'J/A+A/682/A34/erass1-m': '7.40525 -31.03610', 'J/ApJS/213/9/table3': '0.08504 +10.52192' };
 const proven = {};
 async function vizQuery(source, params) {
   return failover('vizier', async h => {
@@ -225,10 +226,12 @@ async function skybotCone(pos, rad) {
   return { host: r.host, hits: hits.sort((a, b) => a.sep - b.sep) };
 }
 // further VizieR tables
-function vizTable(table, cols, map) {
+// minRad: catalogues whose positions are coarse (X-ray) are searched at least this wide
+function vizTable(table, cols, map, minRad) {
   return async (pos, rad) => {
-    const r = await vizQuery(table, Object.assign(cone(pos, rad, cols), { '-out.add': '_RAJ,_DEJ' }));
-    return { host: r.host, hits: nearest(r.data, pos, '_RAJ2000', '_DEJ2000').filter(x => x.sep <= rad + 1).map(x => Object.assign(map(x), { sep: x.sep })) };
+    const r0 = Math.max(rad, minRad || 0);
+    const r = await vizQuery(table, Object.assign(cone(pos, r0, cols), { '-out.add': '_RAJ,_DEJ' }));
+    return { host: r.host, hits: nearest(r.data, pos, '_RAJ2000', '_DEJ2000').filter(x => x.sep <= r0 + 1).map(x => Object.assign(map(x), { sep: x.sep })) };
   };
 }
 const list = (...a) => a.filter(Boolean).join(', ');
@@ -237,6 +240,11 @@ const ztfVar = vizTable('J/ApJS/249/18/table2', 'ID,Type,Per', x => ({ name: x.I
 const ps1 = vizTable('II/389/ps1_dr2', 'objID,gmag,rmag', x => ({ name: 'PS1 ' + x.objID, info: list(x.gmag && 'g=' + x.gmag, x.rmag && 'r=' + x.rmag) }));
 const wise = vizTable('II/328/allwise', 'AllWISE,W1mag,W2mag', x => ({ name: 'AllWISE ' + x.AllWISE, info: list(x.W1mag && 'W1=' + x.W1mag, x.W2mag && 'W2=' + x.W2mag) }));
 const tic = vizTable('IV/39/tic82', 'TIC,Tmag,Teff', x => ({ name: 'TIC ' + x.TIC, info: list(x.Tmag && 'T=' + x.Tmag, x.Teff && 'Teff=' + x.Teff + ' K') }));
+const wd = vizTable('J/MNRAS/508/3877/maincat', 'WDJname,Pwd,TeffH,MassH', x => ({ name: x.WDJname, info: list(x.Pwd && 'P(WD)=' + x.Pwd, x.TeffH && 'Teff(H)=' + Math.round(num(x.TeffH)) + ' K', x.MassH && 'M(H)=' + num(x.MassH).toFixed(2) + ' Msun') }));
+const psr = vizTable('B/psr/psr', 'PSRJ,P0,DM', x => ({ name: 'PSR ' + x.PSRJ, info: list(x.P0 && 'P=' + num(x.P0) + ' s', x.DM && 'DM=' + x.DM) }), 5);
+const cvs = vizTable('B/cb/cbdata', 'Name,AltName,Type1,Type2,Orb.Per', x => ({ name: x.Name, info: list(x.AltName, [x.Type1, x.Type2].filter(Boolean).join('/'), x['Orb.Per'] && 'Porb=' + period(x['Orb.Per']) + ' d') }), 3);
+const crts = vizTable('J/ApJS/213/9/table3', 'CRTS,Per,Cl,Vamp', x => ({ name: 'CRTS ' + x.CRTS, info: list(x.Cl && 'class ' + x.Cl, x.Per && 'P=' + period(x.Per) + ' d', x.Vamp && 'amp ' + x.Vamp + ' mag') }));
+const erass = vizTable('J/A+A/682/A34/erass1-m', 'IAUName,MLFlux1', x => ({ name: x.IAUName, info: x.MLFlux1 && 'F(0.2-2.3 keV)=' + num(x.MLFlux1).toExponential(2) + ' erg/s/cm2' }), 10);
 async function alerce(pos, rad) {
   const r = await failover('alerce', async h => {
     const j = JSON.parse(await get(h + '?' + new URLSearchParams({ ra: fix(pos.ra), dec: fix(pos.dec), radius: rad, page_size: 20, count: 'false' }), undefined, 30000));
@@ -308,7 +316,8 @@ const dr4 = relayCone('dr4', 2017.5, WIDE, x => ({ name: 'Gaia DR4 ' + x.source_
 // [name, check, short id]. The first five are always run.
 const SOURCES = [['SIMBAD', simbadCone, 'simbad'], ['VSX variables', vsxCone, 'vsx'], ['Gaia DR3', gaiaCone, 'gaia3'], ['Asteroids (SkyBoT)', skybotCone, 'skybot'], ['TNS transients', tnsCone, 'tns'],
   ['ATLAS variables', atlasVar, 'atlas'], ['ZTF variables', ztfVar, 'ztfvar'], ['ZTF alerts (ALeRCE)', alerce, 'alerce'], ['NED', ned, 'ned'], ['Exoplanet Archive', exo, 'exo'],
-  ['Gaia DR4', dr4, 'dr4'], ['Pan-STARRS DR2', ps1, 'ps1'], ['AllWISE', wise, 'wise'], ['TESS Input Catalog', tic, 'tic']];
+  ['Gaia DR4', dr4, 'dr4'], ['Pan-STARRS DR2', ps1, 'ps1'], ['AllWISE', wise, 'wise'], ['TESS Input Catalog', tic, 'tic'],
+  ['White dwarfs (Gaia EDR3)', wd, 'wd'], ['Pulsars (ATNF)', psr, 'psr'], ['CVs and X-ray binaries (Ritter and Kolb)', cvs, 'cvs'], ['Catalina variables', crts, 'crts'], ['X-ray (eROSITA eRASS1)', erass, 'erass']];
 
 // status: match | none | failed | skipped
 // Saved copies live in this browser only. They are shown when an archive fails.
@@ -345,12 +354,16 @@ function verdict(res, rad, opts) {
   if (has(1)) found.push('Known variable' + away(1));
   if (has(0)) found.push('In SIMBAD' + away(0));
   if (has(4)) found.push('On TNS' + away(4));
-  if (has(5) || has(6)) found.push('In ATLAS/ZTF variable lists' + away(5, 6));
+  if (has(5) || has(6) || has(17)) found.push('In ATLAS/ZTF/Catalina variable lists' + away(5, 6, 17));
   if (has(7)) found.push('ZTF alerts here' + away(7));
   if (has(8)) found.push('In NED' + away(8));
   if (has(9)) found.push('Planet host' + away(9));
+  if (has(14)) found.push('Known white dwarf' + away(14));
+  if (has(15)) found.push('Known pulsar' + away(15));
+  if (has(16)) found.push('Known CV or X-ray binary' + away(16));
+  if (has(18)) found.push('X-ray source (eRASS1)' + away(18));
   // Pan-STARRS, WISE and TIC list nearly every source, so they never decide the verdict
-  const dead = ['SIMBAD', 'VSX', 'Gaia', 'SkyBoT', 'TNS', 'ATLAS list', 'ZTF list', 'ALeRCE', 'NED', 'Exoplanet Archive', 'Gaia DR4'].filter((n, i) => res[i] && res[i].status === 'failed');
+  const dead = ['SIMBAD', 'VSX', 'Gaia', 'SkyBoT', 'TNS', 'ATLAS list', 'ZTF list', 'ALeRCE', 'NED', 'Exoplanet Archive', 'Gaia DR4', null, null, null, 'WD catalogue', 'ATNF', 'Ritter and Kolb', 'Catalina list', 'eRASS1'].filter((n, i) => n && res[i] && res[i].status === 'failed');
   const tail = (dead.length ? ' (' + dead.join(', ') + ' did not answer)' : '') + (ast.status === 'skipped' && !(opts && opts.named) ? ' (asteroids not checked)' : '');
   if (found.length) return found.join(' + ') + tail;
   if (dead.length) return 'Incomplete: retry' + tail;
@@ -410,7 +423,7 @@ let loading = null;
 async function builtIn(text) {
   if (!g.NAMES) return null;
   if (!g.NAMES.ready()) {
-    loading = loading || get('names.json?v=19', undefined, 20000).then(t => g.NAMES.load(JSON.parse(t))).catch(() => { loading = null; });
+    loading = loading || get('names.json?v=20', undefined, 20000).then(t => g.NAMES.load(JSON.parse(t))).catch(() => { loading = null; });
     await loading;
   }
   const h = g.NAMES.find(text);

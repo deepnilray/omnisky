@@ -29,4 +29,13 @@ const sep=(p,ra,dec)=>CO.sepArcsec(p.ra,p.dec,ra,dec);
 a(sep(N.find('Proxima Centauri'),217.42895,-62.67949)<1); a(sep(N.find("Kapteyn's Star"),77.91909,-45.01841)<1);
 a(sep(N.find('Lacaille 9352'),346.46678,-35.85308)<1); a(sep(N.find('Alpha Centauri'),219.90206,-60.83399)<1);
 a(sep(N.find('Proxima Cen b'),217.42886,-62.67949)<1); a(sep(N.find('Barnard b'),269.45208,4.69339)<1);
+// added archives: each decides the verdict, and a silent one is named, never read as "no match"
+const r19=()=>Array.from({length:19},()=>({status:'none'})); r19()[3]={status:'skipped',note:''};
+let R=r19(); R[3]=sk; R[14]=m(0.2); a.strictEqual(CO.verdict(R,5,{named:true}),'Known white dwarf');
+R=r19(); R[3]=sk; R[15]=m(0.5); a.strictEqual(CO.verdict(R,5,{named:true}),'Known pulsar');
+R=r19(); R[3]=sk; R[16]=m(0.5); a.strictEqual(CO.verdict(R,5,{named:true}),'Known CV or X-ray binary');
+R=r19(); R[3]=sk; R[17]=m(2.0); a.strictEqual(CO.verdict(R,5,{named:true}),'In ATLAS/ZTF/Catalina variable lists 2.0″ away');
+R=r19(); R[3]=sk; R[18]=m(6.0); a.strictEqual(CO.verdict(R,5,{named:true}),'X-ray source (eRASS1) 6.0″ away');
+R=r19(); R[3]=sk; R[14]={status:'failed',note:'x'}; a.strictEqual(CO.verdict(R,5,{named:true}),'Incomplete: retry (WD catalogue did not answer)');
+a.strictEqual(CO.SOURCES.length,19); a.deepStrictEqual(CO.SOURCES.slice(14).map(s=>s[2]),['wd','psr','cvs','crts','erass']);
 console.log('ok');
