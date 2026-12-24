@@ -31,7 +31,8 @@ function origin(name, h) {
 function site(name, pos, rad) {
   const e = encodeURIComponent, at = pos.ra.toFixed(6) + ' ' + (pos.dec >= 0 ? '+' : '') + pos.dec.toFixed(6);
   const viz = table => 'https://vizier.cds.unistra.fr/viz-bin/VizieR-3?-source=' + e(table) + '&-out.all&-c=' + e(at) + '&-c.rs=' + rad;
-  const tables = { 'VSX variables': 'B/vsx/vsx', 'Gaia DR3': 'I/355/gaiadr3', 'ATLAS variables': 'J/AJ/156/241/table4', 'ZTF variables': 'J/ApJS/249/18/table2', 'Pan-STARRS DR2': 'II/389/ps1_dr2', 'AllWISE': 'II/328/allwise', 'TESS Input Catalog': 'IV/39/tic82' };
+  const tables = { 'VSX variables': 'B/vsx/vsx', 'Gaia DR3': 'I/355/gaiadr3', 'ATLAS variables': 'J/AJ/156/241/table4', 'ZTF variables': 'J/ApJS/249/18/table2', 'Pan-STARRS DR2': 'II/389/ps1_dr2', 'AllWISE': 'II/328/allwise', 'TESS Input Catalog': 'IV/39/tic82',
+    'White dwarfs (Gaia EDR3)': 'J/MNRAS/508/3877/maincat', 'Pulsars (ATNF)': 'B/psr/psr', 'CVs and X-ray binaries (Ritter and Kolb)': 'B/cb/cbdata', 'Catalina variables': 'J/ApJS/213/9/table3', 'X-ray (eROSITA eRASS1)': 'J/A+A/682/A34/erass1-m' };
   if (tables[name]) return viz(tables[name]);
   switch (name) {
     case 'SIMBAD': return 'https://simbad.cds.unistra.fr/simbad/sim-coo?Coord=' + e(at) + '&Radius=' + rad + '&Radius.unit=arcsec';
