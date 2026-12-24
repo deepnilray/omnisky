@@ -32,5 +32,7 @@ for (const p of table(exo, ',')) {
   if (!hosts.has(p.hostname)) hosts.set(p.hostname, p);
 }
 for (const [h, p] of hosts) add(h, +p.ra, +p.dec, [h, p.hd_name, p.hip_name, p.tic_id]);
+// fast-moving stars: epoch-J2000 positions from Gaia and Hipparcos (build_positions.py)
+if (fs.existsSync('positions_j2000.json')) console.log(require('./apply_positions.js')(out, JSON.parse(fs.readFileSync('positions_j2000.json', 'utf8'))), 'rows moved to epoch J2000');
 fs.writeFileSync('names.json', JSON.stringify(out));
 console.log(out.length, 'objects');
