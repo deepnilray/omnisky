@@ -340,7 +340,7 @@ function verdict(res, rad, opts) {
   const found = [];
   const has = i => res[i] && res[i].status === 'match';
   // a match more than 1" away may be a neighbour, not the object itself: say how far
-  const away = (...idx) => { const s = Math.min(...idx.filter(has).map(i => res[i].hits[0].sep)); return s > 1 ? ' ' + s.toFixed(1) + '″ away' : ''; };
+  const away = (...idx) => { const s = Math.min(...idx.filter(has).map(i => res[i].hits[0].sep)); return s >= 1.05 ? ' ' + s.toFixed(1) + '″ away' : ''; };
   if (ast.status === 'match') found.push(ast.hits[0].sep <= (rad || 5) ? 'Asteroid at this position' + away(3) : 'Asteroid within 60″: check it');
   if (has(1)) found.push('Known variable' + away(1));
   if (has(0)) found.push('In SIMBAD' + away(0));
@@ -410,7 +410,7 @@ let loading = null;
 async function builtIn(text) {
   if (!g.NAMES) return null;
   if (!g.NAMES.ready()) {
-    loading = loading || get('names.json?v=17', undefined, 20000).then(t => g.NAMES.load(JSON.parse(t))).catch(() => { loading = null; });
+    loading = loading || get('names.json?v=19', undefined, 20000).then(t => g.NAMES.load(JSON.parse(t))).catch(() => { loading = null; });
     await loading;
   }
   const h = g.NAMES.find(text);
