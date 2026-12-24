@@ -322,21 +322,24 @@ async function checkSource(fn, pos, rad, id) {
   }
 }
 // Gaia alone does not make an object "known": almost every star is in Gaia.
-function verdict(res, rad) {
+// opts.named: the input was a name, so a skipped asteroid check is expected and not worth saying
+function verdict(res, rad, opts) {
   const [sim, vsx, gaia, ast] = res;
   const found = [];
-  if (ast.status === 'match') found.push(ast.hits[0].sep <= (rad || 5) ? 'Asteroid at this position' : 'Asteroid within 60″: check it');
-  if (vsx.status === 'match') found.push('Known variable');
-  if (sim.status === 'match') found.push('In SIMBAD');
   const has = i => res[i] && res[i].status === 'match';
-  if (has(4)) found.push('On TNS');
-  if (has(5) || has(6)) found.push('In ATLAS/ZTF variable lists');
-  if (has(7)) found.push('ZTF alerts here');
-  if (has(8)) found.push('In NED');
-  if (has(9)) found.push('Planet host');
+  // a match more than 1" away may be a neighbour, not the object itself: say how far
+  const away = (...idx) => { const s = Math.min(...idx.filter(has).map(i => res[i].hits[0].sep)); return s > 1 ? ' ' + s.toFixed(1) + '″ away' : ''; };
+  if (ast.status === 'match') found.push(ast.hits[0].sep <= (rad || 5) ? 'Asteroid at this position' + away(3) : 'Asteroid within 60″: check it');
+  if (has(1)) found.push('Known variable' + away(1));
+  if (has(0)) found.push('In SIMBAD' + away(0));
+  if (has(4)) found.push('On TNS' + away(4));
+  if (has(5) || has(6)) found.push('In ATLAS/ZTF variable lists' + away(5, 6));
+  if (has(7)) found.push('ZTF alerts here' + away(7));
+  if (has(8)) found.push('In NED' + away(8));
+  if (has(9)) found.push('Planet host' + away(9));
   // Pan-STARRS, WISE and TIC list nearly every source, so they never decide the verdict
   const dead = ['SIMBAD', 'VSX', 'Gaia', 'SkyBoT', 'TNS', 'ATLAS list', 'ZTF list', 'ALeRCE', 'NED', 'Exoplanet Archive', 'Gaia DR4'].filter((n, i) => res[i] && res[i].status === 'failed');
-  const tail = (dead.length ? ' (' + dead.join(', ') + ' did not answer)' : '') + (ast.status === 'skipped' ? ' (asteroids not checked)' : '');
+  const tail = (dead.length ? ' (' + dead.join(', ') + ' did not answer)' : '') + (ast.status === 'skipped' && !(opts && opts.named) ? ' (asteroids not checked)' : '');
   if (found.length) return found.join(' + ') + tail;
   if (dead.length) return 'Incomplete: retry' + tail;
   return (gaia.status === 'match' || has(10) ? 'Only in Gaia' : 'No match') + tail;
