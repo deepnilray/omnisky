@@ -391,7 +391,9 @@ function verdict(res, rad, opts) {
 // asteroid / planet lookup by name or number; null = not found, throws = no answer
 async function sso(text) {
   // "1P/Halley" and "3I/ATLAS" are listed under the number alone
-  const t = text.trim().replace(/^\((\d+)\)\s*/, '$1').replace(/^(\d{1,4}[PDI])\/.*$/i, (m, n) => n.toUpperCase());
+  // "433 Eros" and "(433) Eros" are looked up by the number alone
+  const nm = text.trim().match(/^\(?(\d{1,7})\)?\s*([A-Za-z][A-Za-z' -]*)$/);   // the name must then match, so "61 Cyg A" is not asteroid 61
+  const t = (nm ? nm[1] : text.trim()).replace(/^\((\d+)\)\s*/, '$1').replace(/^(\d{1,4}[PDI])\/.*$/i, (m, n) => n.toUpperCase());
   const r = await failover('quaero', async h => {
     if (/^\d{1,7}$/.test(t)) {
       const j = JSON.parse(await get(h + 'search?' + new URLSearchParams({ q: '"' + t + '"', limit: 100 })));
@@ -406,6 +408,7 @@ async function sso(text) {
   });
   const o = r.data;
   if (!o || /exo/i.test(o.type || '')) return null;      // exoplanets have a sky position: not handled here
+  if (nm && String(o.name || String(o.title || '').replace(/^\(\d+\)\s*/, '')).toLowerCase() !== nm[2].trim().toLowerCase()) return null;
   const m = String(o.title || '').match(/^\((\d+)\)/);
   return { asteroid: o, label: t !== text.trim() && /^\d+[PDI]$/.test(t) ? text.trim() : o.title || o.name, co: m ? coFromAsteroid(m[1]) : null, names: o.aliases || [], ask: m ? { kind: 'asteroid', id: m[1] } : null };
 }
