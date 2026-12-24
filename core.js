@@ -156,6 +156,8 @@ function moved(pos, ra, dec, pmra, pmdec, ref) {
   }));
 }
 const fix = v => Number(v).toFixed(7);
+// catalogue periods can arrive as 82.800000000000; show 82.8
+const period = v => String(Number(Number(v).toPrecision(10)));
 const WIDE = 60; // extra arcsec searched so that fast stars are not lost before correction
 async function simbadCone(pos, rad) {
   const c = `${fix(pos.ra)},${fix(pos.dec)}`;
@@ -184,7 +186,7 @@ async function vizQuery(source, params) {
 const cone = (pos, radius, cols) => ({ '-c': `${fix(pos.ra)} ${pos.dec >= 0 ? '+' : ''}${fix(pos.dec)}`, '-c.rs': radius, '-out': cols, '-sort': '_r', '-out.max': 200 });
 async function vsxAt(pos, rad) {
   const r = await vizQuery('B/vsx/vsx', Object.assign(cone(pos, rad, 'Name,Type,Period'), { '-out.add': '_RAJ,_DEJ' }));
-  return { host: r.host, hits: nearest(r.data, pos, '_RAJ2000', '_DEJ2000').filter(x => x.sep <= rad + 1).map(x => ({ name: x.Name, info: [x.Type, x.Period && 'P=' + x.Period + ' d'].filter(Boolean).join(', '), sep: x.sep })) };
+  return { host: r.host, hits: nearest(r.data, pos, '_RAJ2000', '_DEJ2000').filter(x => x.sep <= rad + 1).map(x => ({ name: x.Name, info: [x.Type, x.Period && 'P=' + period(x.Period) + ' d'].filter(Boolean).join(', '), sep: x.sep })) };
 }
 // VSX lists positions for J2000, so a fast star given at another date is looked up where it was then
 async function vsxCone(pos, rad) {
@@ -230,8 +232,8 @@ function vizTable(table, cols, map) {
   };
 }
 const list = (...a) => a.filter(Boolean).join(', ');
-const atlasVar = vizTable('J/AJ/156/241/table4', 'ATOID,Class,fp-period,ls-Pday', x => ({ name: 'ATO ' + x.ATOID, info: list(x.Class && 'class ' + x.Class, (x['fp-period'] || x['ls-Pday']) && 'P=' + (x['fp-period'] || x['ls-Pday']) + ' d') }));
-const ztfVar = vizTable('J/ApJS/249/18/table2', 'ID,Type,Per', x => ({ name: x.ID, info: list(x.Type, x.Per && 'P=' + x.Per + ' d') }));
+const atlasVar = vizTable('J/AJ/156/241/table4', 'ATOID,Class,fp-period,ls-Pday', x => ({ name: 'ATO ' + x.ATOID, info: list(x.Class && 'class ' + x.Class, (x['fp-period'] || x['ls-Pday']) && 'P=' + period(x['fp-period'] || x['ls-Pday']) + ' d') }));
+const ztfVar = vizTable('J/ApJS/249/18/table2', 'ID,Type,Per', x => ({ name: x.ID, info: list(x.Type, x.Per && 'P=' + period(x.Per) + ' d') }));
 const ps1 = vizTable('II/389/ps1_dr2', 'objID,gmag,rmag', x => ({ name: 'PS1 ' + x.objID, info: list(x.gmag && 'g=' + x.gmag, x.rmag && 'r=' + x.rmag) }));
 const wise = vizTable('II/328/allwise', 'AllWISE,W1mag,W2mag', x => ({ name: 'AllWISE ' + x.AllWISE, info: list(x.W1mag && 'W1=' + x.W1mag, x.W2mag && 'W2=' + x.W2mag) }));
 const tic = vizTable('IV/39/tic82', 'TIC,Tmag,Teff', x => ({ name: 'TIC ' + x.TIC, info: list(x.Tmag && 'T=' + x.Tmag, x.Teff && 'Teff=' + x.Teff + ' K') }));
@@ -272,10 +274,19 @@ function oneRelay(params) {
     return j.rows;
   });
 }
+// Where a named star with known proper motion sits at a catalogue's epoch, so that the relay's
+// limited cone (120" at most) still reaches stars that have moved further than that since J2000.
+function centre(pos, epoch) {
+  if (!pos.pm || pos.jd !== null) return pos;
+  const dt = epoch - (pos.epoch || 2000), dec = pos.dec + pos.pm[1] * dt / 3.6e6;
+  const ra = ((pos.ra + pos.pm[0] * dt / 3.6e6 / Math.cos(pos.dec * Math.PI / 180)) % 360 + 360) % 360;
+  return { ra, dec: Math.max(-90, Math.min(90, dec)) };
+}
 function relayCone(s, epoch, wide, map) {
   return async (pos, rad) => {
     let r;                            // the old relay answers 404: it has not been updated yet
-    const ask = radius => viaRelay({ s, ra: fix(pos.ra), dec: fix(pos.dec), r: radius });
+    const at = centre(pos, epoch);
+    const ask = radius => viaRelay({ s, ra: fix(at.ra), dec: fix(at.dec), r: radius });
     let full = false;
     try {
       r = await ask(Math.min(120, rad + wide));
@@ -490,14 +501,15 @@ async function lookup(text) {
   const q = t.replace(/'/g, "''"), errors = [];
   const atNed = nameAt('ned', t);      // started now, used only if SIMBAD has nothing
   try {
-    const adql = `SELECT TOP 1 b.main_id, b.ra, b.dec FROM basic AS b JOIN ident AS i ON i.oidref=b.oid WHERE i.id IN ('${q}','NAME ${q}','* ${q}','V* ${q}') AND b.ra IS NOT NULL`;
+    const adql = `SELECT TOP 1 b.main_id, b.ra, b.dec, b.pmra, b.pmdec FROM basic AS b JOIN ident AS i ON i.oidref=b.oid WHERE i.id IN ('${q}','NAME ${q}','* ${q}','V* ${q}') AND b.ra IS NOT NULL`;
     const r = await failover('simbad', async h => parseJSONTable(await get(h, { method: 'POST', body: new URLSearchParams({ request: 'doQuery', lang: 'adql', format: 'json', query: adql }) }, 10000)));
     if (r.data.length) {
       const main = r.data[0].main_id;
       let names = [];
       try { names = await simbadNames(main); } catch (e) { /* the position still works */ }
       const hit = findCo(names.concat(main));
-      return { pos: { ra: r.data[0].ra, dec: r.data[0].dec, jd: null }, label: main, co: hit ? 'co' + hit.co : undefined, names, ask: { kind: 'sky', id: main.replace(/\s+/g, ' ') } };
+      const pm = r.data[0].pmra != null && r.data[0].pmdec != null ? [num(r.data[0].pmra), num(r.data[0].pmdec)] : undefined;
+      return { pos: { ra: r.data[0].ra, dec: r.data[0].dec, jd: null, pm }, label: main, co: hit ? 'co' + hit.co : undefined, names, ask: { kind: 'sky', id: main.replace(/\s+/g, ' ') } };
     }
   } catch (e) { errors.push('SIMBAD'); }
   const found = (row, label) => ({ pos: { ra: num(row.ra), dec: num(row.dec), jd: null }, label });
