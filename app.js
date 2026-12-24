@@ -50,7 +50,7 @@ function tile(name, r, pos, rad) {
   if (r.status === 'none') return t('', 'no match ', r.host);
   if (r.status === 'failed') return t('failed', 'did not answer<br><small>' + esc(r.note) + '</small>');
   if (r.status === 'skipped') return t('skipped', esc(r.note));
-  const list = r.hits.slice(0, 3).map(h => '<p>' + (origin(name, h) ? link(origin(name, h), esc(h.name) + ' ↗') : esc(h.name)) + ' <small>' + esc(h.info) + '; ' + h.sep.toFixed(1) + '″' + (h.co ? '; ' + esc(h.co) : '') + '</small></p>').join('');
+  const list = r.hits.slice(0, 3).map(h => '<p>' + (origin(name, h) ? link(origin(name, h), esc(h.name) + ' ↗') : esc(h.name)) + ' <small>' + (h.info ? esc(h.info) + '; ' : '') + h.sep.toFixed(1) + '″' + (h.co ? '; ' + esc(h.co) : '') + '</small></p>').join('');
   return t('match', list + (r.hits.length > 3 ? '<small>+' + (r.hits.length - 3) + ' more </small>' : ''), r.host);
 }
 function skyImage(pos) {
