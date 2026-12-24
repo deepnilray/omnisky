@@ -32,8 +32,11 @@ const CO = require(path.join(dir, 'core.js'));
   numbered = true;                                 // a star that already has a co number
   r = await CO.resolve('Lacaille 9352');
   if (!r.pos.pm || Math.abs(r.pos.pm[0] - 6765.995) > 1e-6) throw new Error('numbered star has no proper motion');
+  simbadUp = false;                                // numbered star, SIMBAD gives no motion: never "no match"
+  r = await CO.resolve('Lacaille 9352');
+  const got = await CO.checkSource(exo, r.pos, 5, 'exo');
+  if (got.status !== 'failed') throw new Error('empty planet search reported as ' + got.status);
   numbered = false;
-  simbadUp = false;
   r = await CO.resolve('Sirius');
   console.log('SIMBAD down:', r.label, r.pos.ra, r.pos.dec);
   if (r.label !== 'Sirius') throw new Error('no built-in fallback');

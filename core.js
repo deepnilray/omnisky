@@ -297,6 +297,7 @@ function relayCone(s, epoch, wide, map) {
     catch (e) { if (/HTTP 404/.test(e.message)) return { skipped: 'not connected yet' }; throw e; }
     const hits = r.data.map(x => Object.assign(map(x), { sep: moved(pos, num(x.ra), num(x.dec), num(x.pmra || x.sy_pmra) || 0, num(x.pmdec || x.sy_pmdec) || 0, epoch) }));
     const near = hits.filter(h => h.sep <= rad).sort((a, b) => a.sep - b.sep).filter((h, i, all) => i === 0 || h.name !== all[i - 1].name);
+    if (!near.length && wide && pos.pmUnknown) throw new Error('the motion of this object is unknown because SIMBAD did not answer in time');
     if (full && !near.length && rad > 5) throw new Error('too many objects here to rule one out; use a smaller radius');
     return { host: r.host, hits: near };
   };
@@ -392,12 +393,15 @@ const fromEntry = e => {
 // The numbering service keeps a position but no proper motion, which the Gaia DR4 and planet
 // searches need for the fastest stars. Ask SIMBAD for it; without an answer the entry is used as it is.
 async function withMotion(r, text) {
-  if (!r.pos || HOSTS.simbad.every(h => down[h] > Date.now())) return r;
+  if (!r.pos) return r;
+  // pmUnknown: we could not find out how the star moves, so an empty planet or DR4 search proves nothing
+  if (HOSTS.simbad.every(h => down[h] > Date.now())) { r.pos.pmUnknown = true; return r; }
   const ids = [r.label, text.trim()].flatMap(n => { const q = String(n).replace(/'/g, "''"); return ["'" + q + "'", "'NAME " + q + "'", "'* " + q + "'", "'V* " + q + "'"]; });
   const adql = `SELECT TOP 1 b.pmra, b.pmdec FROM basic AS b JOIN ident AS i ON i.oidref=b.oid WHERE i.id IN (${ids.join(',')}) AND b.pmra IS NOT NULL`;
   const ask = failover('simbad', async h => parseJSONTable(await get(h, { method: 'POST', body: new URLSearchParams({ request: 'doQuery', lang: 'adql', format: 'json', query: adql }) }, 10000))).catch(() => null);
   const got = await Promise.race([ask, new Promise(ok => setTimeout(() => ok(null), 5000))]);
   const x = got && got.data[0];
+  if (!got) r.pos.pmUnknown = true;
   if (x && x.pmra != null && x.pmdec != null) r.pos.pm = [num(x.pmra), num(x.pmdec)];
   return r;
 }
@@ -460,14 +464,14 @@ async function resolve(text) {
     // and use the built-in position only when they are slow or down.
     const local = !parseCo(text.trim()) && await builtIn(text);
     // every SIMBAD mirror failed in the last 10 minutes: do not make each name in a long list wait again
-    if (local && HOSTS.simbad.every(h => down[h] > Date.now())) return await addNumber(local, 5000);
+    if (local && HOSTS.simbad.every(h => down[h] > Date.now())) { local.pos.pmUnknown = true; return await addNumber(local, 5000); }
     let r = null;
     if (local) r = await Promise.race([lookup(text).catch(() => null), new Promise(ok => setTimeout(() => ok(null), LOCALWAIT))]);
     else r = await lookup(text);
     if (r && local && r.asteroid) r = null;          // a star's name that is also an asteroid's: keep the star
     if (r && local && r.pos) { r.label = local.label; r.pos.epoch = 2000; }
     if (r) { await addNumber(r); store(saved, r); return r; }
-    if (local) return await addNumber(local, 5000);
+    if (local) { local.pos.pmUnknown = true; return await addNumber(local, 5000); }
     return readName(text);
   } catch (e) {
     const old = store(saved) || readName(text);
