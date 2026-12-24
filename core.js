@@ -389,6 +389,18 @@ const fromEntry = e => {
   if (e.ra === null) return { asteroid: {}, label: e.name, co, names: e.names };     // moving objects have no fixed position
   return { pos: { ra: e.ra, dec: e.dec, jd: null }, label: e.name, co, names: e.names };
 };
+// The numbering service keeps a position but no proper motion, which the Gaia DR4 and planet
+// searches need for the fastest stars. Ask SIMBAD for it; without an answer the entry is used as it is.
+async function withMotion(r, text) {
+  if (!r.pos || HOSTS.simbad.every(h => down[h] > Date.now())) return r;
+  const ids = [r.label, text.trim()].flatMap(n => { const q = String(n).replace(/'/g, "''"); return ["'" + q + "'", "'NAME " + q + "'", "'* " + q + "'", "'V* " + q + "'"]; });
+  const adql = `SELECT TOP 1 b.pmra, b.pmdec FROM basic AS b JOIN ident AS i ON i.oidref=b.oid WHERE i.id IN (${ids.join(',')}) AND b.pmra IS NOT NULL`;
+  const ask = failover('simbad', async h => parseJSONTable(await get(h, { method: 'POST', body: new URLSearchParams({ request: 'doQuery', lang: 'adql', format: 'json', query: adql }) }, 10000))).catch(() => null);
+  const got = await Promise.race([ask, new Promise(ok => setTimeout(() => ok(null), 5000))]);
+  const x = got && got.data[0];
+  if (x && x.pmra != null && x.pmdec != null) r.pos.pm = [num(x.pmra), num(x.pmdec)];
+  return r;
+}
 // built-in list of stars, galaxies and nebulae: answers without any archive
 let loading = null;
 async function builtIn(text) {
@@ -439,10 +451,10 @@ async function resolve(text) {
   const saved = 'name|' + text.trim().toLowerCase();
   const n = text.trim().match(/^co\s*(\d{1,9})$/i);
   if (!n) {                         // already numbered: answer at once, even with the archives down
-    try { const known = await service('/find?' + new URLSearchParams({ q: text.trim() }), null, 4000); if (known) return fromEntry(known); } catch (x) { /* ask the archives */ }
+    try { const known = await service('/find?' + new URLSearchParams({ q: text.trim() }), null, 4000); if (known) return await withMotion(fromEntry(known), text); } catch (x) { /* ask the archives */ }
   }
   try {
-    if (n) { const e = await service('/co/' + n[1]); if (!e) return null; const r = fromEntry(e); store(saved, r); return r; }
+    if (n) { const e = await service('/co/' + n[1]); if (!e) return null; const r = await withMotion(fromEntry(e), e.name || text); store(saved, r); return r; }
     // The built-in list answers at once, but its star positions are not all at epoch 2000
     // (Proxima Centauri is ~18" off), so fast-moving stars were missed. Ask the archives first
     // and use the built-in position only when they are slow or down.
