@@ -51,7 +51,7 @@ async function failover(svc, fn) {
     try { const data = await fn(host); delete down[host]; return { data, host: new URL(host).host }; }
     catch (e) {
       errors.push(new URL(host).host + ': ' + (e.name === 'AbortError' ? 'timed out' : e.message));
-      if (e.refused) break;
+      if (e.refused) { const err = new Error(errors.join('; ')); err.refused = true; throw err; }
       if (e.status !== 404 && e.status !== 400) down[host] = Date.now() + COOL;
     }
   }
@@ -254,7 +254,26 @@ async function alerce(pos, rad) {
   return { host: r.host, hits: r.data.map(x => ({ name: x.oid, info: x.ndet + (x.ndet == 1 ? ' detection' : ' detections') + (x.class ? ', ' + x.class : ''), sep: sepArcsec(pos.ra, pos.dec, x.meanra, x.meandec) })).filter(h => h.sep <= rad + 1).sort((a, b) => a.sep - b.sep) };
 }
 // TNS, through ALeRCE's public search. It matches within about 3 arcsec and returns one object.
+// ALeRCE's TNS search answers 429 when asked too fast, which a batch of names does at once.
+// Calls are spaced out, and a refusal is retried after a pause before it counts as "did not answer".
+let tnsNext = 0;
+const TNS_GAP = 1500, TNS_WAIT = [20000, 40000];
+const pause = ms => new Promise(r => setTimeout(r, ms));
+async function tnsTurn() {
+  const now = Date.now(), at = Math.max(now, tnsNext);
+  tnsNext = at + TNS_GAP;
+  if (at > now) await pause(at - now);
+}
 async function tnsCone(pos, rad) {
+  for (let i = 0; ; i++) {
+    await tnsTurn();
+    try { return await tnsOnce(pos, rad); } catch (e) {
+      if (!e.refused || i >= TNS_WAIT.length) throw e;
+      tnsNext = Math.max(tnsNext, Date.now() + TNS_WAIT[i]);
+    }
+  }
+}
+async function tnsOnce(pos, rad) {
   const r = await failover('tns', async h => {
     const j = JSON.parse(await get(h, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ra: Number(fix(pos.ra)), dec: Number(fix(pos.dec)) }) }, 30000));
     // the rate limit arrives as an ordinary page saying 429
