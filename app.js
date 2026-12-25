@@ -32,6 +32,10 @@ function origin(name, h) {
     case 'eROSITA X-ray': return viz('J/A+A/682/A34/erass1-m', 'IAUName', n);
     case 'Chandra X-ray': return viz('IX/70/csc21mas', '2CXO', n);
     case 'XMM-Newton X-ray': return viz('IX/69/xmm4d13s', '4XMM', n.replace('4XMM ', ''));
+    case 'SDSS DR16': return viz('V/154/sdss16', 'SDSS16', n);
+    case 'Spitzer': return viz('II/368/sstsl2', 'Name', n);
+    case 'Herschel 70 µm': return viz('VIII/106/hppsc070', 'Name', n);
+    case 'LAMOST spectra': return viz('V/164/dr5', 'ObsID', n.replace('LAMOST ', ''));
   }
   return '';
 }
@@ -39,7 +43,7 @@ function origin(name, h) {
 function site(name, pos, rad) {
   const e = encodeURIComponent, at = pos.ra.toFixed(6) + ' ' + (pos.dec >= 0 ? '+' : '') + pos.dec.toFixed(6);
   const viz = table => CO.web('vizier') + '/viz-bin/VizieR-4?-source=' + e(table) + '&-out.all&-c=' + e(at) + '&-c.rs=' + rad;
-  const tables = { 'VSX variables': 'B/vsx/vsx', 'Gaia DR3': 'I/355/gaiadr3', 'ATLAS variables': 'J/AJ/156/241/table4', 'ZTF variables': 'J/ApJS/249/18/table2', 'Pan-STARRS DR2': 'II/389/ps1_dr2', 'AllWISE': 'II/328/allwise', 'TESS Input Catalog': 'IV/39/tic82', 'ASAS-SN variables': 'II/366/catv2021', '2MASS': 'II/246/out', 'GALEX ultraviolet': 'II/335/galex_ais', 'NVSS radio': 'VIII/65/nvss', 'ROSAT X-ray': 'J/A+A/588/A103/cat2rxs', 'eROSITA X-ray': 'J/A+A/682/A34/erass1-m', 'Chandra X-ray': 'IX/70/csc21mas', 'XMM-Newton X-ray': 'IX/69/xmm4d13s' };
+  const tables = { 'VSX variables': 'B/vsx/vsx', 'Gaia DR3': 'I/355/gaiadr3', 'ATLAS variables': 'J/AJ/156/241/table4', 'ZTF variables': 'J/ApJS/249/18/table2', 'Pan-STARRS DR2': 'II/389/ps1_dr2', 'AllWISE': 'II/328/allwise', 'TESS Input Catalog': 'IV/39/tic82', 'ASAS-SN variables': 'II/366/catv2021', '2MASS': 'II/246/out', 'GALEX ultraviolet': 'II/335/galex_ais', 'NVSS radio': 'VIII/65/nvss', 'ROSAT X-ray': 'J/A+A/588/A103/cat2rxs', 'eROSITA X-ray': 'J/A+A/682/A34/erass1-m', 'Chandra X-ray': 'IX/70/csc21mas', 'XMM-Newton X-ray': 'IX/69/xmm4d13s', 'SDSS DR16': 'V/154/sdss16', 'Spitzer': 'II/368/sstsl2', 'LAMOST spectra': 'V/164/dr5', 'Herschel 70 µm': 'VIII/106/hppsc070', 'SUMSS radio': 'VIII/81B/sumss212' };
   if (tables[name]) return viz(tables[name]);
   switch (name) {
     case 'SIMBAD': return CO.web('simbad') + '/simbad/sim-coo?Coord=' + e(at) + '&Radius=' + rad + '&Radius.unit=arcsec';
@@ -53,7 +57,7 @@ function site(name, pos, rad) {
   return '';
 }
 function tile(name, r, pos, rad) {
-  const t = (cls, body, host) => '<tr class="' + cls + '"><th scope="row">' + esc(name) + (site(name, pos, rad) ? '<small class="open">' + link(site(name, pos, rad), 'Open ↗') + '</small>' : '') + '</th><td>' + body + (host ? '<small class="host">' + esc(host) + '</small>' : '') + '</td></tr>';
+  const t = (cls, body, host) => '<tr class="' + cls + '"><th scope="row">' + esc(name) + (site(name, pos, rad) && !(name === 'SIMBAD' && r && r.status === 'failed') ? '<small class="open">' + link(site(name, pos, rad), 'Open ↗') + '</small>' : '') + '</th><td>' + body + (host ? '<small class="host">' + esc(host) + '</small>' : '') + '</td></tr>';
   if (!r) return t('', 'checking…');
   if (r.status === 'none') return t('', 'no match ', r.host);
   if (r.status === 'failed') return t('failed', 'did not answer<br><small>' + esc(r.note) + '</small>');
@@ -82,7 +86,7 @@ function simbadState(r) {
   if (!r || r.status === 'skipped' || r.status === 'off') return;
   $('down').hidden = r.status !== 'failed' || /saved copy/.test(r.host || '');
 }
-const meant = line => { const s = window.NAMES ? NAMES.suggest(line) : []; return s.length ? 'Did you mean ' + s.join(', ') + '? ' : ''; };
+const meant = line => { const s = window.NAMES ? NAMES.suggest(line) : []; return s.length ? '<p>Did you mean ' + s.map(n => '<button type="button" class="meant">' + esc(n) + '</button>').join(' ') + '</p>' : ''; };
 // which archives to ask; the ones switched off are remembered, so archives added later start switched on
 const offList = () => { try { return JSON.parse(localStorage.getItem('omnisky-off')) || []; } catch (e) { return []; } };
 const boxes = () => [...$('boxes').querySelectorAll('input')];
@@ -103,8 +107,8 @@ function savePicked() {
 }
 async function one(line, rad, card, idx) {
   const rec = { input: line, radius_arcsec: rad, checked_utc: new Date().toISOString() };
-  const fail = text => { rec.verdict = text; const q = encodeURIComponent(line); card.innerHTML = head(line, '', '<p class="verdict">' + esc(text) + '</p>') +
-    '<div class="links">' + link(CO.web('simbad') + '/simbad/sim-id?Ident=' + q, 'SIMBAD ↗') + link('https://ned.ipac.caltech.edu/byname?objname=' + q, 'NED ↗') + link('https://vsx.aavso.org/index.php?view=results.get&ident=' + q, 'VSX ↗') + '</div>'; report[idx] = rec; };
+  const fail = (text, extra) => { rec.verdict = text; const q = encodeURIComponent(line); card.innerHTML = head(line, '', '<p class="verdict">' + esc(text) + '</p>') + (extra || '') +
+    '<div class="links">' + link(CO.web('simbad') + '/simbad/sim-id?Ident=' + q, /SIMBAD did not answer/.test(text) ? 'SIMBAD (not answering now) ↗' : 'SIMBAD ↗') + link('https://ned.ipac.caltech.edu/byname?objname=' + q, 'NED ↗') + link('https://vsx.aavso.org/index.php?view=results.get&ident=' + q, 'VSX ↗') + '</div>'; report[idx] = rec; };
   let pos = CO.parsePosition(line), label = '', co = '', also = '';
   const named = !pos;
   if (/^coU/i.test(line) && !pos) return fail('Provisional coU name not understood');
@@ -114,8 +118,8 @@ async function one(line, rad, card, idx) {
   if (!pos) {
     card.innerHTML = head(line, '', '<p class="verdict">looking up the name…</p>');
     let r;
-    try { r = await CO.resolve(line); } catch (e) { if (/SIMBAD/.test(e.message)) simbadState({ status: 'failed' }); return fail('Lookup failed: ' + e.message + '. This is not “no match” — try again. ' + meant(line)); }
-    if (!r) return fail('Not found by this name in the built-in list, SIMBAD, NED, SsODNet or VSX (TNS not checked). ' + meant(line) + 'Check the spelling, or enter a position.');
+    try { r = await CO.resolve(line); } catch (e) { if (/SIMBAD/.test(e.message)) simbadState({ status: 'failed' }); return fail('Lookup failed: ' + e.message + '. This is not “no match” — try again.', meant(line)); }
+    if (!r) return fail('Not found by this name in the built-in list, SIMBAD, NED, SsODNet or VSX (TNS not checked). Check the spelling, or enter a position.', meant(line));
     const names = [...new Set(r.names || [])];
     if (names.length) { also = '<details><summary>' + names.length + ' other names</summary><small>' + names.map(esc).join('<br>') + '</small></details>'; rec.names = names.join('; '); }
     if (r.co) rec.co_id = r.co;
@@ -208,6 +212,7 @@ $('form').onsubmit = e => { e.preventDefault(); run(); };
 $('in').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); run(); } };
 $('csv').onclick = download;
 $('stop').onclick = () => { stopped = true; CO.stop(); $('stop').disabled = true; $('msg').textContent = 'Stopping after the current lines…'; };
+$('out').addEventListener('click', e => { if (e.target.classList.contains('meant') && !running) { $('in').value = e.target.textContent; run(); } });
 document.querySelector('.examples').onclick = e => { if (e.target.tagName === 'BUTTON' && !running) { $('in').value = e.target.textContent; run(); } };
 $('out').onclick = async e => {
   const b = e.target.closest('[data-copy]');

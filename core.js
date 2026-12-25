@@ -10,7 +10,7 @@ const HOSTS = {
   relay: ['https://co-numbers.deepnilray2006.workers.dev/relay'],
   quaero: ['https://api.ssodnet.imcce.fr/quaero/1/sso/']
 };
-const TIMEOUT = 15000, GAP = 400, MAXROWS = 200, COOL = 600000, LOCALWAIT = 8000;
+const TIMEOUT = 15000, GAP = 400, MAXROWS = 200, HEDGE = 3000, COOL = 600000, LOCALWAIT = 8000;
 const last = {}, queue = {}, down = {}, answered = {};
 // the web pages to link to: the mirror that last answered, else the CfA mirror that CDS lists while Strasbourg is down
 const web = svc => answered[svc] || (svc === 'simbad' ? 'https://simbad.cfa.harvard.edu' : 'https://vizier.cfa.harvard.edu');
@@ -41,6 +41,33 @@ async function get(url, opts, ms) {
     throw e;
   } finally { clearTimeout(t); sig.removeEventListener('abort', cut); }
 }
+// SIMBAD mirrors often hang: start the next one after HEDGE ms of silence (or at once on an error) and take the first answer
+function hedged(svc, fn, hosts) {
+  return new Promise((ok, no) => {
+    let i = 0, live = 0, done = false, timer;
+    const errors = [];
+    const next = () => {
+      clearTimeout(timer);
+      if (done || i >= hosts.length) return;
+      const host = hosts[i++];
+      live++;
+      if (i < hosts.length) timer = setTimeout(next, HEDGE);
+      slot(svc).then(() => fn(host)).then(data => {
+        if (done) return;
+        done = true; clearTimeout(timer); delete down[host]; answered[svc] = new URL(host).origin; ok({ data, host: new URL(host).host });
+      }, e => {
+        live--;
+        if (done) return;
+        errors.push(new URL(host).host + ': ' + (e.name === 'AbortError' ? 'timed out' : e.message));
+        if (e.refused) i = hosts.length;             // a refusal stops mirror hopping
+        else if (e.status !== 404 && e.status !== 400) down[host] = Date.now() + COOL;
+        if (i < hosts.length) next();
+        else if (!live) { done = true; clearTimeout(timer); no(new Error(errors.join('; '))); }
+      });
+    };
+    next();
+  });
+}
 // try each host in turn, skipping ones that failed in the last 10 minutes.
 // A refusal (rate limit / block) stops: we do not hop mirrors to dodge it.
 async function failover(svc, fn) {
@@ -48,6 +75,10 @@ async function failover(svc, fn) {
   let hosts = HOSTS[svc].filter(h => !(down[h] > Date.now()));
   // every mirror failed recently: try one, not all, so a full outage costs one timeout per query, not three
   if (!hosts.length) hosts = HOSTS[svc].slice(-1);
+  if (svc === 'simbad') {                            // the mirror that last answered goes first
+    const best = h => answered[svc] === new URL(h).origin ? 0 : 1;
+    return hedged(svc, fn, hosts.slice().sort((x, y) => best(x) - best(y)));
+  }
   for (const host of hosts) {
     await slot(svc);
     try { const data = await fn(host); delete down[host]; answered[svc] = new URL(host).origin; return { data, host: new URL(host).host }; }
@@ -174,7 +205,7 @@ function vizURL(host, params) { return host + '/viz-bin/asu-tsv?' + new URLSearc
 // An empty VizieR reply also appears when a mirror lacks the table, so each host must
 // first return rows for a position known to be occupied.
 const CANARY = { 'B/vsx/vsx': '279.2347 +38.7837', 'I/355/gaiadr3': '269.4485 +4.7394', 'J/AJ/156/241/table4': '108.63314 -13.38661', 'J/ApJS/249/18/table2': '0.00056 +62.10163',
-  'II/389/ps1_dr2': '291.3663 +42.7843', 'II/328/allwise': '291.3663 +42.7843', 'I/345/gaia2': '269.4485 +4.7394', 'II/366/catv2021': '291.3663 +42.7843', 'IV/39/tic82': '291.3663 +42.7843', 'II/246/out': '187.27792 +2.05239', 'II/335/galex_ais': '187.27792 +2.05239', 'VIII/65/nvss': '187.27792 +2.05239', 'J/A+A/588/A103/cat2rxs': '187.27792 +2.05239', 'J/A+A/682/A34/erass1-m': '187.27792 +2.05239', 'IX/70/csc21mas': '187.27792 +2.05239', 'IX/69/xmm4d13s': '187.27792 +2.05239' };
+  'II/389/ps1_dr2': '291.3663 +42.7843', 'II/328/allwise': '291.3663 +42.7843', 'I/345/gaia2': '269.4485 +4.7394', 'II/366/catv2021': '291.3663 +42.7843', 'IV/39/tic82': '291.3663 +42.7843', 'II/246/out': '187.27792 +2.05239', 'II/335/galex_ais': '187.27792 +2.05239', 'VIII/65/nvss': '187.27792 +2.05239', 'J/A+A/588/A103/cat2rxs': '187.27792 +2.05239', 'J/A+A/682/A34/erass1-m': '187.27792 +2.05239', 'IX/70/csc21mas': '187.27792 +2.05239', 'IX/69/xmm4d13s': '187.27792 +2.05239', 'V/154/sdss16': '187.27792 +2.05239', 'II/368/sstsl2': '187.27792 +2.05239', 'V/164/dr5': '291.386 +42.70914', 'VIII/106/hppsc070': '233.73856 +23.50326', 'VIII/81B/sumss212': '294.85427 -63.71267' };
 const proven = {};
 async function vizQuery(source, params) {
   return failover('vizier', async h => {
@@ -213,7 +244,17 @@ async function gaiaCone(pos, rad) {
   const seen = new Set(r.data.map(x => x.Source));
   const hits = r.data.concat(fast.data.filter(x => !seen.has(x.Source))).map(x => ({ name: 'Gaia DR3 ' + x.Source, co: coFromGaia(x.Source), info: ['G=' + x.Gmag, x.Plx && 'plx=' + x.Plx + ' mas', x.VarFlag === 'VARIABLE' && 'flagged variable'].filter(Boolean).join(', '), variable: x.VarFlag === 'VARIABLE',
     sep: moved(pos, num(x.RA_ICRS), num(x.DE_ICRS), num(x.pmRA) || 0, num(x.pmDE) || 0, 2016) }));
-  return { host: r.host, hits: hits.filter(h => h.sep <= rad).sort((a, b) => a.sep - b.sep) };
+  const near = hits.filter(h => h.sep <= rad).sort((a, b) => a.sep - b.sep);
+  if (near.length) near[0].info += blend(near[0].name.replace('Gaia DR3 ', ''), r.data);
+  return { host: r.host, hits: near };
+}
+// Survey photometry (ASAS-SN pixels especially) mixes light from close neighbours, so say when one is bright enough to matter
+function blend(id, rows) {
+  const me = rows.find(x => x.Source === id);
+  if (!me || !num(me.Gmag)) return '';
+  const near = rows.filter(x => x.Source !== id && num(x.Gmag) < num(me.Gmag) + 2.5)
+    .map(x => ({ d: sepArcsec(num(me.RA_ICRS), num(me.DE_ICRS), num(x.RA_ICRS), num(x.DE_ICRS)), g: x.Gmag })).filter(x => x.d <= 16).sort((a, b) => a.d - b.d);
+  return near.length ? ', blending risk: ' + near.length + ' comparably bright neighbour' + (near.length > 1 ? 's' : '') + ' within 16″ (nearest ' + near[0].d.toFixed(1) + '″, G=' + near[0].g + ')' : '';
 }
 async function skybotCone(pos, rad) {
   if (pos.jd === null || !pos.timed) return { skipped: 'needs observation date and time (UT)' };
@@ -246,6 +287,12 @@ const cat_rosat = vizTable('J/A+A/588/A103/cat2rxs', '2RXS,Cts', x => ({ name: x
 const cat_erosita = vizTable('J/A+A/682/A34/erass1-m', 'IAUName,MLFlux1', x => ({ name: x['IAUName'], info: list(x.MLFlux1 && 'flux ' + x.MLFlux1) }));
 const cat_chandra = vizTable('IX/70/csc21mas', '2CXO', x => ({ name: x['2CXO'], info: '' }));
 const cat_xmm = vizTable('IX/69/xmm4d13s', '4XMM,Flux8', x => ({ name: '4XMM ' + x['4XMM'], info: list(x.Flux8 && 'flux ' + x.Flux8) }));
+const sdss = vizTable('V/154/sdss16', 'SDSS16,gmag,rmag,zsp', x => ({ name: x.SDSS16, info: list(x.gmag && 'g=' + x.gmag, x.rmag && 'r=' + x.rmag, x.zsp && 'spectroscopic z=' + x.zsp) }));
+const spitzer = vizTable('II/368/sstsl2', 'Name,F3.6Ap1', x => ({ name: x.Name, info: list(x['F3.6Ap1'] && '3.6 µm ' + x['F3.6Ap1'] + ' µJy') }));
+const lamost = vizTable('V/164/dr5', 'ObsID,snrg,z', x => ({ name: 'LAMOST ' + x.ObsID, info: list('spectrum', x.z && 'z=' + x.z, x.snrg && 'S/N(g)=' + x.snrg) }));
+const herschel = vizTable('VIII/106/hppsc070', 'Name,Flux', x => ({ name: x.Name, info: list(x.Flux && '70 µm ' + x.Flux + ' mJy') }));
+const sumssTable = vizTable('VIII/81B/sumss212', 'Mosaic,St', x => ({ name: 'SUMSS source', info: list(x.St && '843 MHz ' + x.St + ' mJy', x.Mosaic && 'mosaic ' + x.Mosaic) }));
+const sumss = async (pos, rad) => pos.dec > -29 ? { skipped: 'southern sky only (Dec below −30°)' } : sumssTable(pos, rad);
 const ps1 = vizTable('II/389/ps1_dr2', 'objID,gmag,rmag', x => ({ name: 'PS1 ' + x.objID, info: list(x.gmag && 'g=' + x.gmag, x.rmag && 'r=' + x.rmag) }));
 const wise = vizTable('II/328/allwise', 'AllWISE,W1mag,W2mag', x => ({ name: 'AllWISE ' + x.AllWISE, info: list(x.W1mag && 'W1=' + x.W1mag, x.W2mag && 'W2=' + x.W2mag) }));
 const tic = vizTable('IV/39/tic82', 'TIC,Tmag,Teff', x => ({ name: 'TIC ' + x.TIC, info: list(x.Tmag && 'T=' + x.Tmag, x.Teff && 'Teff=' + x.Teff + ' K') }));
@@ -322,7 +369,9 @@ const SOURCES = [['SIMBAD', simbadCone, 'simbad'], ['VSX variables', vsxCone, 'v
   ['ATLAS variables', atlasVar, 'atlas'], ['ZTF variables', ztfVar, 'ztfvar'], ['ZTF alerts (ALeRCE)', alerce, 'alerce'], ['NED', ned, 'ned'], ['Exoplanet Archive', exo, 'exo'],
   ['Gaia DR4', dr4, 'dr4'], ['Pan-STARRS DR2', ps1, 'ps1'], ['AllWISE', wise, 'wise'], ['TESS Input Catalog', tic, 'tic'],
   ['ASAS-SN variables', asassn, 'asassn'],
-  ['2MASS', cat_twomass, '2mass'], ['GALEX ultraviolet', cat_galex, 'galex'], ['NVSS radio', cat_nvss, 'nvss'], ['ROSAT X-ray', cat_rosat, 'rosat'], ['eROSITA X-ray', cat_erosita, 'erosita'], ['Chandra X-ray', cat_chandra, 'chandra'], ['XMM-Newton X-ray', cat_xmm, 'xmm']];
+  ['2MASS', cat_twomass, '2mass'], ['GALEX ultraviolet', cat_galex, 'galex'], ['NVSS radio', cat_nvss, 'nvss'], ['ROSAT X-ray', cat_rosat, 'rosat'], ['eROSITA X-ray', cat_erosita, 'erosita'], ['Chandra X-ray', cat_chandra, 'chandra'], ['XMM-Newton X-ray', cat_xmm, 'xmm'],
+  ['SDSS DR16', sdss, 'sdss'], ['Spitzer', spitzer, 'spitzer'], ['LAMOST spectra', lamost, 'lamost'],
+  ['Herschel 70 µm', herschel, 'herschel'], ['SUMSS radio', sumss, 'sumss']];
 
 // status: match | none | failed | skipped
 // Saved copies live in this browser only. They are shown when an archive fails.
@@ -433,7 +482,7 @@ let loading = null;
 async function builtIn(text) {
   if (!g.NAMES) return null;
   if (!g.NAMES.ready()) {
-    loading = loading || get('names.json?v=20', undefined, 20000).then(t => g.NAMES.load(JSON.parse(t))).catch(() => { loading = null; });
+    loading = loading || get('names.json?v=21', undefined, 20000).then(t => g.NAMES.load(JSON.parse(t))).catch(() => { loading = null; });
     await loading;
   }
   const h = g.NAMES.find(text);

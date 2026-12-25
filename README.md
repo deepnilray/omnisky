@@ -1,6 +1,6 @@
 # OmniSky: Object Mapping and Identification for the Sky
 
-**Is my object already known?** OmniSky answers with one check across 22 archives, for up to 200 names, IDs or sky positions at once.
+**Is my object already known?** OmniSky answers with one check across 27 archives, for up to 200 names, IDs or sky positions at once.
 
 **Live:** https://omnisky.tech
 
@@ -31,6 +31,7 @@ Each result gives a verdict (for example "Known variable + In SIMBAD", "Only in 
 | NASA Exoplanet Archive | Confirmed planets and their host stars |
 | ASAS-SN variables | Variable stars from the ASAS-SN survey |
 | 2MASS, GALEX, NVSS, ROSAT, eROSITA, Chandra, XMM-Newton | Infrared, ultraviolet, radio and X-ray sources |
+| SDSS DR16, Spitzer, LAMOST DR5, Herschel (70 µm), SUMSS | Optical, infrared and southern radio sources, and spectra |
 | Pan-STARRS DR2, AllWISE, TESS Input Catalog | Source lists, shown for information |
 
 Names are resolved through SIMBAD, NED, SsODNet, VSX and a built-in list of about 40,000 stars, deep-sky objects and planets that still works when the archives are down. Queries go straight from your browser to the archives; NED, the Exoplanet Archive and Gaia DR4 pass through a small Cloudflare relay that stores nothing.
