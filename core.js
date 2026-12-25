@@ -245,7 +245,7 @@ const cat_nvss = vizTable('VIII/65/nvss', 'NVSS,S1.4', x => ({ name: 'NVSS ' + x
 const cat_rosat = vizTable('J/A+A/588/A103/cat2rxs', '2RXS,Cts', x => ({ name: x['2RXS'], info: list(x.Cts && x.Cts + ' counts') }));
 const cat_erosita = vizTable('J/A+A/682/A34/erass1-m', 'IAUName,MLFlux1', x => ({ name: x['IAUName'], info: list(x.MLFlux1 && 'flux ' + x.MLFlux1) }));
 const cat_chandra = vizTable('IX/70/csc21mas', '2CXO', x => ({ name: x['2CXO'], info: '' }));
-const cat_xmm = vizTable('IX/69/xmm4d13s', '4XMM,Flux8', x => ({ name: x['4XMM'], info: list(x.Flux8 && 'flux ' + x.Flux8) }));
+const cat_xmm = vizTable('IX/69/xmm4d13s', '4XMM,Flux8', x => ({ name: '4XMM ' + x['4XMM'], info: list(x.Flux8 && 'flux ' + x.Flux8) }));
 const ps1 = vizTable('II/389/ps1_dr2', 'objID,gmag,rmag', x => ({ name: 'PS1 ' + x.objID, info: list(x.gmag && 'g=' + x.gmag, x.rmag && 'r=' + x.rmag) }));
 const wise = vizTable('II/328/allwise', 'AllWISE,W1mag,W2mag', x => ({ name: 'AllWISE ' + x.AllWISE, info: list(x.W1mag && 'W1=' + x.W1mag, x.W2mag && 'W2=' + x.W2mag) }));
 const tic = vizTable('IV/39/tic82', 'TIC,Tmag,Teff', x => ({ name: 'TIC ' + x.TIC, info: list(x.Tmag && 'T=' + x.Tmag, x.Teff && 'Teff=' + x.Teff + ' K') }));

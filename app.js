@@ -31,7 +31,7 @@ function origin(name, h) {
     case 'ROSAT X-ray': return viz('J/A+A/588/A103/cat2rxs', '2RXS', n);
     case 'eROSITA X-ray': return viz('J/A+A/682/A34/erass1-m', 'IAUName', n);
     case 'Chandra X-ray': return viz('IX/70/csc21mas', '2CXO', n);
-    case 'XMM-Newton X-ray': return viz('IX/69/xmm4d13s', '4XMM', n);
+    case 'XMM-Newton X-ray': return viz('IX/69/xmm4d13s', '4XMM', n.replace('4XMM ', ''));
   }
   return '';
 }
