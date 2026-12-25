@@ -3,7 +3,7 @@
 'use strict';
 const HOSTS = {
   simbad: ['https://simbad.idia.ac.za/simbad/sim-tap/sync', 'https://simbad.cfa.harvard.edu/simbad/sim-tap/sync', 'https://simbad.cds.unistra.fr/simbad/sim-tap/sync'],
-  vizier: ['https://vizier.cfa.harvard.edu', 'https://vizier.idia.ac.za', 'https://vizier.iucaa.in', 'https://vizier.cds.unistra.fr'],
+  vizier: ['https://vizier.cfa.harvard.edu', 'https://vizier.idia.ac.za', 'https://vizier.iucaa.in', 'https://vizier.nao.ac.jp', 'https://vizier.china-vo.org', 'https://vizier.cds.unistra.fr'],
   skybot: ['https://ssp.imcce.fr/webservices/skybot/api/conesearch.php'],
   alerce: ['https://api.alerce.online/ztf/v1/objects/'],
   tns: ['https://tns.alerce.online/search'],
@@ -174,7 +174,7 @@ function vizURL(host, params) { return host + '/viz-bin/asu-tsv?' + new URLSearc
 // An empty VizieR reply also appears when a mirror lacks the table, so each host must
 // first return rows for a position known to be occupied.
 const CANARY = { 'B/vsx/vsx': '279.2347 +38.7837', 'I/355/gaiadr3': '269.4485 +4.7394', 'J/AJ/156/241/table4': '108.63314 -13.38661', 'J/ApJS/249/18/table2': '0.00056 +62.10163',
-  'II/389/ps1_dr2': '291.3663 +42.7843', 'II/328/allwise': '291.3663 +42.7843', 'I/345/gaia2': '269.4485 +4.7394', 'II/366/catv2021': '291.3663 +42.7843', 'IV/39/tic82': '291.3663 +42.7843' };
+  'II/389/ps1_dr2': '291.3663 +42.7843', 'II/328/allwise': '291.3663 +42.7843', 'I/345/gaia2': '269.4485 +4.7394', 'II/366/catv2021': '291.3663 +42.7843', 'IV/39/tic82': '291.3663 +42.7843', 'II/246/out': '187.27792 +2.05239', 'II/335/galex_ais': '187.27792 +2.05239', 'VIII/65/nvss': '187.27792 +2.05239', 'J/A+A/588/A103/cat2rxs': '187.27792 +2.05239', 'J/A+A/682/A34/erass1-m': '187.27792 +2.05239', 'IX/70/csc21mas': '187.27792 +2.05239', 'IX/69/xmm4d13s': '187.27792 +2.05239' };
 const proven = {};
 async function vizQuery(source, params) {
   return failover('vizier', async h => {
@@ -239,6 +239,13 @@ const list = (...a) => a.filter(Boolean).join(', ');
 const atlasVar = vizTable('J/AJ/156/241/table4', 'ATOID,Class,fp-period,ls-Pday', x => ({ name: 'ATO ' + x.ATOID, info: list(x.Class && 'class ' + x.Class, (x['fp-period'] || x['ls-Pday']) && 'P=' + period(x['fp-period'] || x['ls-Pday']) + ' d') }));
 const ztfVar = vizTable('J/ApJS/249/18/table2', 'ID,Type,Per', x => ({ name: x.ID, info: list(x.Type, x.Per && 'P=' + period(x.Per) + ' d') }));
 const asassn = vizTable('II/366/catv2021', 'ASASSN-V,Type,Per', x => ({ name: 'ASASSN-V ' + x['ASASSN-V'], info: list(x.Type, x.Per && 'P=' + period(x.Per) + ' d') }));
+const cat_twomass = vizTable('II/246/out', '2MASS,Jmag,Kmag', x => ({ name: '2MASS ' + x['2MASS'], info: list(x.Jmag && 'J=' + x.Jmag, x.Kmag && 'K=' + x.Kmag) }));
+const cat_galex = vizTable('II/335/galex_ais', 'Name,FUVmag,NUVmag', x => ({ name: x['Name'], info: list(x.FUVmag && 'FUV=' + x.FUVmag, x.NUVmag && 'NUV=' + x.NUVmag) }));
+const cat_nvss = vizTable('VIII/65/nvss', 'NVSS,S1.4', x => ({ name: 'NVSS ' + x['NVSS'], info: list(x['S1.4'] && '1.4 GHz ' + x['S1.4'] + ' mJy') }));
+const cat_rosat = vizTable('J/A+A/588/A103/cat2rxs', '2RXS,Cts', x => ({ name: x['2RXS'], info: list(x.Cts && x.Cts + ' counts') }));
+const cat_erosita = vizTable('J/A+A/682/A34/erass1-m', 'IAUName,MLFlux1', x => ({ name: x['IAUName'], info: list(x.MLFlux1 && 'flux ' + x.MLFlux1) }));
+const cat_chandra = vizTable('IX/70/csc21mas', '2CXO', x => ({ name: x['2CXO'], info: '' }));
+const cat_xmm = vizTable('IX/69/xmm4d13s', '4XMM,Flux8', x => ({ name: x['4XMM'], info: list(x.Flux8 && 'flux ' + x.Flux8) }));
 const ps1 = vizTable('II/389/ps1_dr2', 'objID,gmag,rmag', x => ({ name: 'PS1 ' + x.objID, info: list(x.gmag && 'g=' + x.gmag, x.rmag && 'r=' + x.rmag) }));
 const wise = vizTable('II/328/allwise', 'AllWISE,W1mag,W2mag', x => ({ name: 'AllWISE ' + x.AllWISE, info: list(x.W1mag && 'W1=' + x.W1mag, x.W2mag && 'W2=' + x.W2mag) }));
 const tic = vizTable('IV/39/tic82', 'TIC,Tmag,Teff', x => ({ name: 'TIC ' + x.TIC, info: list(x.Tmag && 'T=' + x.Tmag, x.Teff && 'Teff=' + x.Teff + ' K') }));
@@ -314,7 +321,8 @@ const dr4 = relayCone('dr4', 2017.5, WIDE, x => ({ name: 'Gaia DR4 ' + x.source_
 const SOURCES = [['SIMBAD', simbadCone, 'simbad'], ['VSX variables', vsxCone, 'vsx'], ['Gaia DR3', gaiaCone, 'gaia3'], ['Asteroids (SkyBoT)', skybotCone, 'skybot'], ['TNS transients', tnsCone, 'tns'],
   ['ATLAS variables', atlasVar, 'atlas'], ['ZTF variables', ztfVar, 'ztfvar'], ['ZTF alerts (ALeRCE)', alerce, 'alerce'], ['NED', ned, 'ned'], ['Exoplanet Archive', exo, 'exo'],
   ['Gaia DR4', dr4, 'dr4'], ['Pan-STARRS DR2', ps1, 'ps1'], ['AllWISE', wise, 'wise'], ['TESS Input Catalog', tic, 'tic'],
-  ['ASAS-SN variables', asassn, 'asassn']];
+  ['ASAS-SN variables', asassn, 'asassn'],
+  ['2MASS', cat_twomass, '2mass'], ['GALEX ultraviolet', cat_galex, 'galex'], ['NVSS radio', cat_nvss, 'nvss'], ['ROSAT X-ray', cat_rosat, 'rosat'], ['eROSITA X-ray', cat_erosita, 'erosita'], ['Chandra X-ray', cat_chandra, 'chandra'], ['XMM-Newton X-ray', cat_xmm, 'xmm']];
 
 // status: match | none | failed | skipped
 // Saved copies live in this browser only. They are shown when an archive fails.

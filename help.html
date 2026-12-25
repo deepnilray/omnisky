@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>OmniSky documentation</title>
-<meta name="description" content="How OmniSky works: accepted inputs, the 15 archives it queries, what each verdict means, its limits, co numbers, and how to cite the data.">
+<meta name="description" content="How OmniSky works: accepted inputs, the 22 archives it queries, what each verdict means, its limits, co numbers, and how to cite the data.">
 <link rel="canonical" href="https://omnisky.tech/help.html">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -44,6 +44,7 @@
 <tr><td>Exoplanet Archive</td><td>Confirmed planets and hosts</td><td>NASA/IPAC, through our relay</td></tr>
 <tr><td>Gaia DR4</td><td>Source positions, motions, brightness</td><td>ESA, through our relay</td></tr>
 <tr><td>ASAS-SN variables</td><td>ASAS-SN catalogue of variable stars (Jayasinghe et al.)</td><td>VizieR</td></tr>
+<tr><td>2MASS, GALEX, NVSS, ROSAT, eROSITA, Chandra, XMM-Newton</td><td>Infrared, ultraviolet, radio and X-ray sources</td><td>VizieR</td></tr>
 <tr><td>Pan-STARRS DR2, AllWISE, TESS Input Catalog</td><td>Photometry and source lists</td><td>VizieR</td></tr></table>
 <p>A source marked “not connected yet” has not been checked. The Minor Planet Center is not queried.</p>
 <h2 id="verdicts">Verdicts</h2>
@@ -65,7 +66,7 @@
 <p>The CSV report has one row per input, in your order, with the columns <code>input</code>, <code>radius_arcsec</code>, <code>checked_utc</code>, <code>ra_deg</code>, <code>dec_deg</code>, <code>jd</code>, <code>observatory</code>, <code>verdict</code>, one column for each source queried, and <code>names</code> and <code>co_id</code> where they apply.</p>
 <p>A single object can be linked as <code>https://omnisky.tech/?q=RR%20Lyr</code>.</p>
 <h2 id="limits">Limits</h2>
-<ul><li>Pan-STARRS, AllWISE and the TESS Input Catalog are shown for information and do not change the verdict.</li>
+<ul><li>Pan-STARRS, AllWISE, the TESS Input Catalog and the infrared, ultraviolet, radio and X-ray catalogues are shown for information and do not change the verdict.</li>
 <li>The Minor Planet Center is not asked directly. Asteroid positions come from SkyBoT.</li>
 <li>TNS is searched within about 3 arcseconds whatever radius you choose, and one object is returned. Each result also links to a search on the TNS site.</li>
 <li>Asteroids are checked only for positions with a date and time.</li>

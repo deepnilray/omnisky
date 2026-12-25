@@ -25,6 +25,13 @@ function origin(name, h) {
     case 'AllWISE': return viz('II/328/allwise', 'AllWISE', n.replace('AllWISE ', ''));
     case 'TESS Input Catalog': return viz('IV/39/tic82', 'TIC', n.replace('TIC ', ''));
     case 'ASAS-SN variables': return viz('II/366/catv2021', 'ASASSN-V', n.replace('ASASSN-V ', ''));
+    case '2MASS': return viz('II/246/out', '2MASS', n.replace('2MASS ', ''));
+    case 'GALEX ultraviolet': return viz('II/335/galex_ais', 'Name', n);
+    case 'NVSS radio': return viz('VIII/65/nvss', 'NVSS', n.replace('NVSS ', ''));
+    case 'ROSAT X-ray': return viz('J/A+A/588/A103/cat2rxs', '2RXS', n);
+    case 'eROSITA X-ray': return viz('J/A+A/682/A34/erass1-m', 'IAUName', n);
+    case 'Chandra X-ray': return viz('IX/70/csc21mas', '2CXO', n);
+    case 'XMM-Newton X-ray': return viz('IX/69/xmm4d13s', '4XMM', n);
   }
   return '';
 }
@@ -32,7 +39,7 @@ function origin(name, h) {
 function site(name, pos, rad) {
   const e = encodeURIComponent, at = pos.ra.toFixed(6) + ' ' + (pos.dec >= 0 ? '+' : '') + pos.dec.toFixed(6);
   const viz = table => CO.web('vizier') + '/viz-bin/VizieR-4?-source=' + e(table) + '&-out.all&-c=' + e(at) + '&-c.rs=' + rad;
-  const tables = { 'VSX variables': 'B/vsx/vsx', 'Gaia DR3': 'I/355/gaiadr3', 'ATLAS variables': 'J/AJ/156/241/table4', 'ZTF variables': 'J/ApJS/249/18/table2', 'Pan-STARRS DR2': 'II/389/ps1_dr2', 'AllWISE': 'II/328/allwise', 'TESS Input Catalog': 'IV/39/tic82', 'ASAS-SN variables': 'II/366/catv2021' };
+  const tables = { 'VSX variables': 'B/vsx/vsx', 'Gaia DR3': 'I/355/gaiadr3', 'ATLAS variables': 'J/AJ/156/241/table4', 'ZTF variables': 'J/ApJS/249/18/table2', 'Pan-STARRS DR2': 'II/389/ps1_dr2', 'AllWISE': 'II/328/allwise', 'TESS Input Catalog': 'IV/39/tic82', 'ASAS-SN variables': 'II/366/catv2021', '2MASS': 'II/246/out', 'GALEX ultraviolet': 'II/335/galex_ais', 'NVSS radio': 'VIII/65/nvss', 'ROSAT X-ray': 'J/A+A/588/A103/cat2rxs', 'eROSITA X-ray': 'J/A+A/682/A34/erass1-m', 'Chandra X-ray': 'IX/70/csc21mas', 'XMM-Newton X-ray': 'IX/69/xmm4d13s' };
   if (tables[name]) return viz(tables[name]);
   switch (name) {
     case 'SIMBAD': return CO.web('simbad') + '/simbad/sim-coo?Coord=' + e(at) + '&Radius=' + rad + '&Radius.unit=arcsec';
