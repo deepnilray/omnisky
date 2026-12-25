@@ -367,11 +367,16 @@ function verdict(res, rad, opts) {
   if (has(8)) found.push('In NED' + away(8));
   if (has(9)) found.push('Planet host' + away(9));
   // Pan-STARRS, WISE and TIC list nearly every source, so they never decide the verdict
+  const deciding = ['SIMBAD', 'VSX', 'Gaia', 'SkyBoT', 'TNS', 'ATLAS list', 'ZTF list', 'ALeRCE', 'NED', 'Exoplanet Archive', 'Gaia DR4', , , , 'ASAS-SN list'];
+  // archives the user switched off are named, so a partial check never reads as a full one
+  const off = deciding.filter((n, i) => n && res[i] && res[i].status === 'off');
   const dead = ['SIMBAD', 'VSX', 'Gaia', 'SkyBoT', 'TNS', 'ATLAS list', 'ZTF list', 'ALeRCE', 'NED', 'Exoplanet Archive', 'Gaia DR4'].filter((n, i) => res[i] && res[i].status === 'failed');
   if (res[14] && res[14].status === 'failed') dead.push('ASAS-SN list');
-  const tail = (dead.length ? ' (' + dead.join(', ') + ' did not answer)' : '') + (ast.status === 'skipped' && !(opts && opts.named) ? ' (asteroids not checked)' : '');
+  const tail = (dead.length ? ' (' + dead.join(', ') + ' did not answer)' : '') + (off.length ? ' (not checked: ' + off.join(', ') + ')' : '') + (ast.status === 'skipped' && !(opts && opts.named) ? ' (asteroids not checked)' : '');
   if (found.length) return found.join(' + ') + tail;
   if (dead.length) return 'Incomplete: retry' + tail;
+  if (off.length === deciding.filter(Boolean).length) return 'No verdict: only background catalogues were checked';
+  if (off.length) return (gaia.status === 'match' || has(10) ? 'In Gaia' : 'No match in the archives checked') + tail;
   return (gaia.status === 'match' || has(10) ? 'Only in Gaia' : 'No match') + tail;
 }
 // asteroid / planet lookup by name or number; null = not found, throws = no answer

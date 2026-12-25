@@ -35,4 +35,9 @@ a.strictEqual(CO.verdict([no,no,gv,sk,no],5,{named:true}),'Variable in Gaia DR3'
 a.strictEqual(CO.verdict([no,no,m(0.2),sk,no,...ten.slice(0,9),m(0.4)],5,{named:true}),'In ATLAS/ZTF/ASAS-SN variable lists');
 a.strictEqual(CO.SOURCES[14][0],'ASAS-SN variables');
 a.strictEqual(CO.web('simbad'),'https://simbad.cfa.harvard.edu'); a.strictEqual(CO.web('vizier'),'https://vizier.cfa.harvard.edu');
+// switched-off archives are named and never read as a full check
+const o={status:'off'}, all=Array.from({length:22},()=>({status:'none'}));
+a.strictEqual(CO.verdict(Object.assign([...all],{0:o}),5,{named:true}),'No match in the archives checked (not checked: SIMBAD)');
+a.strictEqual(CO.verdict(all.map(()=>o),5,{named:true}),'No verdict: only background catalogues were checked');
+a.strictEqual(CO.verdict(Object.assign([...all],{15:o}),5,{named:true}),'No match');
 console.log('ok');

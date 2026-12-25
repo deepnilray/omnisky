@@ -32,10 +32,10 @@
   <div class="controls">
     <label for="rad">Search radius<select id="rad"><option value="2">2 arcsec</option><option value="5" selected>5 arcsec</option><option value="15">15 arcsec</option><option value="30">30 arcsec</option></select></label>
     <label for="site">MPC observatory code<input id="site" value="500" size="3" maxlength="3"></label>
-    <label class="box"><input id="more" type="checkbox" checked>More archives (slower)</label>
     <button id="go" class="primary">Check</button>
     <button id="stop" type="button" hidden>Stop</button>
   </div>
+  <details id="pick"><summary>Archives to check</summary><p><button type="button" data-set="all">All</button> <button type="button" data-set="main">Main five</button> <button type="button" data-set="none">None</button></p><div id="boxes"></div></details>
   <p class="hint">Enter runs the check and Shift+Enter starts a new line. To check for asteroids at a position, add the date and time in UT, as in the last line of the example. Code 500 is the Earth's centre.</p>
   <p class="examples">Examples: <button type="button">Vega</button> <button type="button">Ceres</button> <button type="button">RR Lyr</button> <button type="button">M31</button> <button type="button">co45</button> <button type="button">83.82208 -5.39111</button></p>
 </form>

@@ -79,10 +79,28 @@ const share = line => '<button type="button" data-copy="' + esc(location.origin 
 const head = (title, co, note, pos) => '<div class="head"><div><h2>' + esc(String(title).replace(/(^|· )(V\*|\*|NAME) +/, '$1')) + '</h2>' + (co ? '<span class="co">' + esc(co) + '</span>' : '') + note + '</div>' + (pos ? skyImage(pos) : '') + '</div>';
 // one line at the top while SIMBAD, the main source, is not answering; cleared when it answers again
 function simbadState(r) {
-  if (!r || r.status === 'skipped') return;
+  if (!r || r.status === 'skipped' || r.status === 'off') return;
   $('down').hidden = r.status !== 'failed' || /saved copy/.test(r.host || '');
 }
 const meant = line => { const s = window.NAMES ? NAMES.suggest(line) : []; return s.length ? 'Did you mean ' + s.join(', ') + '? ' : ''; };
+// which archives to ask; the ones switched off are remembered, so archives added later start switched on
+const offList = () => { try { return JSON.parse(localStorage.getItem('omnisky-off')) || []; } catch (e) { return []; } };
+const boxes = () => [...$('boxes').querySelectorAll('input')];
+function countPicked() {
+  const b = boxes();
+  $('pick').querySelector('summary').textContent = 'Archives to check (' + b.filter(x => x.checked).length + ' of ' + b.length + ')';
+}
+function savePicked() {
+  try { localStorage.setItem('omnisky-off', JSON.stringify(boxes().filter(x => !x.checked).map(x => x.value))); } catch (e) {}
+  countPicked();
+}
+{
+  const off = offList();
+  $('boxes').innerHTML = CO.SOURCES.map(([name, , id]) => '<label class="box"><input type="checkbox" value="' + id + '"' + (off.includes(id) ? '' : ' checked') + '>' + esc(name) + '</label>').join('');
+  $('boxes').onchange = savePicked;
+  $('pick').onclick = e => { const set = e.target.dataset && e.target.dataset.set; if (!set) return; boxes().forEach((x, i) => { x.checked = set === 'all' || (set === 'main' && i < 5); }); savePicked(); };
+  countPicked();
+}
 async function one(line, rad, card, idx) {
   const rec = { input: line, radius_arcsec: rad, checked_utc: new Date().toISOString() };
   const fail = text => { rec.verdict = text; const q = encodeURIComponent(line); card.innerHTML = head(line, '', '<p class="verdict">' + esc(text) + '</p>') +
@@ -115,8 +133,8 @@ async function one(line, rad, card, idx) {
     label = (m >= 1 && m <= 110 && !/^M ?\d+$/i.test(nm) ? 'M' + m + ' · ' : '') + nm;
   }
   pos.site = $('site').value.trim() || '500';
-  const used = CO.SOURCES.slice(0, $('more').checked ? CO.SOURCES.length : 5);
-  const res = used.map(() => null);
+  const on = boxes().map(x => x.checked);
+  const res = on.map(v => v ? null : { status: 'off' });
   // only when every check answered, asteroids included
   const prov = () => res.every(Boolean) && CO.verdict(res, rad, { named }) === 'No match' ? CO.coU(pos.ra, pos.dec) : '';
   // the image is drawn once; only the verdict and tiles change as answers arrive
@@ -124,13 +142,15 @@ async function one(line, rad, card, idx) {
   const draw = () => {
     card.querySelector('.verdict').textContent = res.every(Boolean) ? CO.verdict(res, rad, { named }) : 'checking…';
     const p = card.querySelector('.prov'); p.textContent = prov() ? 'provisional: ' + prov() : ''; p.hidden = !prov();
-    card.querySelector('.tiles tbody').innerHTML = used.map(([name], i) => (i === 5 ? '<tr class="group"><th colspan="2">More archives</th></tr>' : '') + tile(name, res[i], pos, rad)).join('');
+    const more = on.indexOf(true, 5);
+    card.querySelector('.tiles tbody').innerHTML = CO.SOURCES.map(([name], i) => on[i] ? (i === more ? '<tr class="group"><th colspan="2">More archives</th></tr>' : '') + tile(name, res[i], pos, rad) : '').join('');
   };
   draw();
-  await Promise.all(used.map(async ([, fn, id], i) => { res[i] = await CO.checkSource(fn, pos, rad, id); if (i === 0) simbadState(res[0]); draw(); }));
+  await Promise.all(CO.SOURCES.map(async ([, fn, id], i) => { if (!on[i]) return; res[i] = await CO.checkSource(fn, pos, rad, id); if (i === 0) simbadState(res[0]); draw(); }));
   rec.ra_deg = pos.ra; rec.dec_deg = pos.dec; rec.jd = pos.jd; rec.observatory = pos.site; rec.verdict = CO.verdict(res, rad, { named });
   if (prov()) rec.co_id = prov();
-  used.forEach(([name], i) => {
+  CO.SOURCES.forEach(([name], i) => {
+    if (!on[i]) return;
     const r = res[i];
     rec[name] = r.status === 'match' ? r.hits.map(h => h.name + ' (' + h.sep.toFixed(1) + '")').join('; ') + ' [' + r.host + ']' : r.status === 'none' ? 'no match [' + r.host + ']' : r.status + ': ' + r.note;
   });
@@ -140,6 +160,7 @@ async function run() {
   if (running) return;
   const lines = $('in').value.split('\n').map(s => s.trim()).filter(Boolean);
   if (!lines.length) { $('in').focus(); return; }
+  if (!boxes().some(x => x.checked)) { $('pick').open = true; $('msg').textContent = 'Choose at least one archive.'; return; }
   if (lines.length > CO.MAXROWS) { $('msg').textContent = 'Limit is ' + CO.MAXROWS + ' lines; you have ' + lines.length + '.'; return; }
   const site = $('site').value.trim().toUpperCase() || '500';
   if (!/^[A-Z0-9]{3}$/.test(site)) { $('msg').textContent = 'The observatory code must be three letters or digits, for example 500.'; return; }
