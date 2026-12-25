@@ -1,0 +1,18 @@
+name: SIMBAD backup
+on:
+  push:
+    branches: [simbad-backup]
+    paths: [tools/simbad_backup.py, .github/workflows/simbad-backup.yml]
+permissions:
+  contents: write
+concurrency: simbad-backup
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/simbad_backup.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
