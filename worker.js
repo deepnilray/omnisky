@@ -11,6 +11,7 @@ const VIZIER = ['https://vizier.cfa.harvard.edu', 'https://vizier.idia.ac.za'];
 const hits = new Map();
 const used = new Map();                       // relay requests per address this hour (soft, per server instance)
 const RELAY_PER_IP = 1500;
+const RESOLVE_PER_IP = 600;
 let ready = false;
 
 export const key = s => String(s).replace(/\s+/g, ' ').trim().replace(/^NAME /, '');
@@ -220,6 +221,26 @@ export async function relay(p) {
   return tap(s.url, `${s.sql} WHERE ${where}`);
 }
 
+// name to position: SIMBAD mirrors first, then NED and the Exoplanet Archive. "Not found" only when all three answered.
+export async function resolveName(name) {
+  name = name.replace(/\s+/g, ' ').trim();
+  if (!NAME.test(name)) return { status: 400, body: { error: 'give ?name= with up to 60 plain characters' } };
+  const found = (row, source) => ({ status: 200, body: { query: name, name: row.name, ra: Number(row.ra), dec: Number(row.dec), source } });
+  let failed = 0;
+  try {
+    const sql = `SELECT TOP 1 b.main_id, b.ra, b.dec FROM ident i JOIN basic b ON b.oid = i.oidref WHERE i.id = '${name.replace(/'/g, "''")}' AND b.ra IS NOT NULL`;
+    const d = JSON.parse(await ask(SIMBAD, u => [u + '?' + new URLSearchParams({ request: 'doQuery', lang: 'adql', format: 'json', query: sql })])).data;
+    if (d.length) return found({ name: d[0][0], ra: d[0][1], dec: d[0][2] }, 'SIMBAD');
+  } catch (e) { failed++; }
+  for (const [s, source] of [['ned', 'NED'], ['exo', 'NASA Exoplanet Archive']]) {
+    try {
+      const row = (await byName(s, name)).rows[0];
+      if (row) return found({ name: row.prefname || row.pl_name || row.hostname, ra: row.ra, dec: row.dec }, source);
+    } catch (e) { failed++; }
+  }
+  return failed ? { status: 502, body: { error: 'an archive did not answer, so this is not a "not found"' } } : { status: 404, body: { error: 'not found' } };
+}
+
 export default {
   async fetch(req, env) {
     const origin = req.headers.get('Origin');
@@ -227,6 +248,16 @@ export default {
     const out = (status, body) => new Response(JSON.stringify(body), { status, headers: head });
     if (req.method === 'OPTIONS') return new Response(null, { headers: head });
     const url = new URL(req.url);
+    if (url.pathname === '/resolve') {                       // public name lookup for programs, any origin
+      const open = Object.assign({}, head, { 'Access-Control-Allow-Origin': '*' });
+      const send = (status, body) => new Response(JSON.stringify(body), { status, headers: open });
+      const ip = req.headers.get('CF-Connecting-IP') || '', hour = Math.floor(Date.now() / 3600000), u = used.get(ip);
+      if (u && u.hour === hour && u.n >= RESOLVE_PER_IP) return send(429, { error: 'too many requests this hour' });
+      if (used.size > 5000) used.clear();
+      used.set(ip, { hour, n: u && u.hour === hour ? u.n + 1 : 1 });
+      const r = await resolveName(url.searchParams.get('name') || '');
+      return send(r.status, r.body);
+    }
     if (origin && !ALLOWED.includes(origin)) return out(403, { error: 'wrong origin' });
     if (url.pathname === '/relay') {
       if (!ALLOWED.includes(origin)) return out(403, { error: 'wrong origin' });
