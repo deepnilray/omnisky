@@ -287,7 +287,9 @@ const cat_rosat = vizTable('J/A+A/588/A103/cat2rxs', '2RXS,Cts', x => ({ name: x
 const cat_erosita = vizTable('J/A+A/682/A34/erass1-m', 'IAUName,MLFlux1', x => ({ name: x['IAUName'], info: list(x.MLFlux1 && 'flux ' + x.MLFlux1) }));
 const cat_chandra = vizTable('IX/70/csc21mas', '2CXO', x => ({ name: x['2CXO'], info: '' }));
 const cat_xmm = vizTable('IX/69/xmm4d13s', '4XMM,Flux8', x => ({ name: '4XMM ' + x['4XMM'], info: list(x.Flux8 && 'flux ' + x.Flux8) }));
-const sdss = vizTable('V/154/sdss16', 'SDSS16,gmag,rmag,zsp', x => ({ name: x.SDSS16, info: list(x.gmag && 'g=' + x.gmag, x.rmag && 'r=' + x.rmag, x.zsp && 'spectroscopic z=' + x.zsp) }));
+const sdssAll = vizTable('V/154/sdss16', 'SDSS16,gmag,rmag,zsp,mode', x => ({ mode: x.mode, name: x.SDSS16, info: list(x.gmag && 'g=' + x.gmag, x.rmag && 'r=' + x.rmag, x.zsp && 'spectroscopic z=' + x.zsp) }));
+// SDSS also lists repeat detections of one object (mode 2 and up): show the primary ones
+const sdss = async (pos, rad) => { const r = await sdssAll(pos, rad); r.hits = r.hits.filter(h => h.mode !== '2' && h.mode !== '3'); return r; };
 const spitzer = vizTable('II/368/sstsl2', 'Name,F3.6Ap1', x => ({ name: x.Name, info: list(x['F3.6Ap1'] && '3.6 µm ' + x['F3.6Ap1'] + ' µJy') }));
 const lamost = vizTable('V/164/dr5', 'ObsID,snrg,z', x => ({ name: 'LAMOST ' + x.ObsID, info: list('spectrum', x.z && 'z=' + x.z, x.snrg && 'S/N(g)=' + x.snrg) }));
 const herschel = vizTable('VIII/106/hppsc070', 'Name,Flux', x => ({ name: x.Name, info: list(x.Flux && '70 µm ' + x.Flux + ' mJy') }));
@@ -482,7 +484,7 @@ let loading = null;
 async function builtIn(text) {
   if (!g.NAMES) return null;
   if (!g.NAMES.ready()) {
-    loading = loading || get('names.json?v=21', undefined, 20000).then(t => g.NAMES.load(JSON.parse(t))).catch(() => { loading = null; });
+    loading = loading || get('names.json?v=22', undefined, 20000).then(t => g.NAMES.load(JSON.parse(t))).catch(() => { loading = null; });
     await loading;
   }
   const h = g.NAMES.find(text);
