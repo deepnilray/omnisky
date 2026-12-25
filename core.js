@@ -99,7 +99,7 @@ function fromGalactic(l, b) {
 }
 // "SDSS J123456.78+012345.6": survey names carry their position. Only full-precision ones are read.
 function fromJName(text) {
-  const m = text.trim().match(/^[A-Za-z0-9][A-Za-z0-9 _-]*?J(\d\d)(\d\d)(\d\d(?:\.?\d+)?)([+\-\u2212])(\d\d)(\d\d)(\d\d(?:\.?\d+)?)$/);
+  const m = text.trim().match(/^(?:[A-Za-z0-9][A-Za-z0-9 _-]*?)?J(\d\d)(\d\d)(\d\d(?:\.?\d+)?)([+\-\u2212])(\d\d)(\d\d)(\d\d(?:\.?\d+)?)$/);
   if (!m) return null;
   const sec = s => (s.includes('.') || s.length === 2 ? +s : +(s.slice(0, 2) + '.' + s.slice(2)));
   if (+m[1] > 23 || +m[2] > 59 || sec(m[3]) >= 60 || +m[5] > 90 || +m[6] > 59 || sec(m[7]) >= 60) return null;
