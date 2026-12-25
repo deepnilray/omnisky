@@ -7,10 +7,10 @@ const link = (href, text) => '<a href="' + esc(href) + '" target="_blank" rel="n
 // the archive's own page for one match
 function origin(name, h) {
   const e = encodeURIComponent, n = String(h.name);
-  const viz = (table, col, v) => 'https://vizier.cds.unistra.fr/viz-bin/VizieR-3?-source=' + e(table) + '&-out.all&' + col + '=' + e(v);
+  const viz = (table, col, v) => CO.web('vizier') + '/viz-bin/VizieR-4?-source=' + e(table) + '&-out.all&' + col + '=' + e(v);
   const jpl = 'https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=';
   switch (name) {
-    case 'SIMBAD': return 'https://simbad.cds.unistra.fr/simbad/sim-id?Ident=' + e(n);
+    case 'SIMBAD': return CO.web('simbad') + '/simbad/sim-id?Ident=' + e(n);
     case 'VSX variables': return 'https://vsx.aavso.org/index.php?view=results.get&ident=' + e(n);
     case 'Gaia DR3': return viz('I/355/gaiadr3', 'Source', n.replace('Gaia DR3 ', ''));
     case 'Asteroids (SkyBoT)': { const m = n.match(/^\((\d+)\)/); return jpl + e(m ? m[1] : n); }
@@ -24,17 +24,18 @@ function origin(name, h) {
     case 'Pan-STARRS DR2': return viz('II/389/ps1_dr2', 'objID', n.replace('PS1 ', ''));
     case 'AllWISE': return viz('II/328/allwise', 'AllWISE', n.replace('AllWISE ', ''));
     case 'TESS Input Catalog': return viz('IV/39/tic82', 'TIC', n.replace('TIC ', ''));
+    case 'ASAS-SN variables': return viz('II/366/catv2021', 'ASASSN-V', n.replace('ASASSN-V ', ''));
   }
   return '';
 }
 // the archive's own page for this position, so a row can be opened even with no match
 function site(name, pos, rad) {
   const e = encodeURIComponent, at = pos.ra.toFixed(6) + ' ' + (pos.dec >= 0 ? '+' : '') + pos.dec.toFixed(6);
-  const viz = table => 'https://vizier.cds.unistra.fr/viz-bin/VizieR-3?-source=' + e(table) + '&-out.all&-c=' + e(at) + '&-c.rs=' + rad;
-  const tables = { 'VSX variables': 'B/vsx/vsx', 'Gaia DR3': 'I/355/gaiadr3', 'ATLAS variables': 'J/AJ/156/241/table4', 'ZTF variables': 'J/ApJS/249/18/table2', 'Pan-STARRS DR2': 'II/389/ps1_dr2', 'AllWISE': 'II/328/allwise', 'TESS Input Catalog': 'IV/39/tic82' };
+  const viz = table => CO.web('vizier') + '/viz-bin/VizieR-4?-source=' + e(table) + '&-out.all&-c=' + e(at) + '&-c.rs=' + rad;
+  const tables = { 'VSX variables': 'B/vsx/vsx', 'Gaia DR3': 'I/355/gaiadr3', 'ATLAS variables': 'J/AJ/156/241/table4', 'ZTF variables': 'J/ApJS/249/18/table2', 'Pan-STARRS DR2': 'II/389/ps1_dr2', 'AllWISE': 'II/328/allwise', 'TESS Input Catalog': 'IV/39/tic82', 'ASAS-SN variables': 'II/366/catv2021' };
   if (tables[name]) return viz(tables[name]);
   switch (name) {
-    case 'SIMBAD': return 'https://simbad.cds.unistra.fr/simbad/sim-coo?Coord=' + e(at) + '&Radius=' + rad + '&Radius.unit=arcsec';
+    case 'SIMBAD': return CO.web('simbad') + '/simbad/sim-coo?Coord=' + e(at) + '&Radius=' + rad + '&Radius.unit=arcsec';
     case 'Asteroids (SkyBoT)': return 'https://ssp.imcce.fr/webservices/skybot/';
     case 'TNS transients': return 'https://www.wis-tns.org/search?ra=' + pos.ra.toFixed(6) + '&decl=' + pos.dec.toFixed(6) + '&radius=' + rad + '&coords_unit=arcsec';
     case 'ZTF alerts (ALeRCE)': return 'https://alerce.online/';
@@ -60,8 +61,8 @@ function skyImage(pos) {
 function links(pos, line, rad) {
   const at = pos.ra.toFixed(6) + ' ' + (pos.dec >= 0 ? '+' : '') + pos.dec.toFixed(6), q = encodeURIComponent(at);
   return '<div class="links"><button type="button" data-copy="' + esc(at) + '">Copy ' + esc(at) + '</button>' +
-    link('https://simbad.cds.unistra.fr/simbad/sim-coo?Coord=' + q + '&Radius=' + rad + '&Radius.unit=arcsec', 'SIMBAD') +
-    link('https://vizier.cds.unistra.fr/viz-bin/VizieR?-c=' + q + '&-c.rs=' + rad, 'VizieR') +
+    link(CO.web('simbad') + '/simbad/sim-coo?Coord=' + q + '&Radius=' + rad + '&Radius.unit=arcsec', 'SIMBAD') +
+    link(CO.web('vizier') + '/viz-bin/VizieR?-c=' + q + '&-c.rs=' + rad, 'VizieR') +
     link('https://aladin.cds.unistra.fr/AladinLite/?target=' + q + '&fov=0.1', 'Sky map') +
     link('https://www.wis-tns.org/search?ra=' + pos.ra.toFixed(6) + '&decl=' + pos.dec.toFixed(6) + '&radius=' + rad + '&coords_unit=arcsec', 'Check TNS') +
     link('https://irsa.ipac.caltech.edu/cgi-bin/ZTF/nph_light_curves?POS=CIRCLE+' + pos.ra.toFixed(6) + '+' + pos.dec.toFixed(6) + '+0.0014&FORMAT=csv', 'ZTF light-curve data') +
@@ -78,7 +79,7 @@ const meant = line => { const s = window.NAMES ? NAMES.suggest(line) : []; retur
 async function one(line, rad, card, idx) {
   const rec = { input: line, radius_arcsec: rad, checked_utc: new Date().toISOString() };
   const fail = text => { rec.verdict = text; const q = encodeURIComponent(line); card.innerHTML = head(line, '', '<p class="verdict">' + esc(text) + '</p>') +
-    '<div class="links">' + link('https://simbad.cds.unistra.fr/simbad/sim-id?Ident=' + q, 'SIMBAD ↗') + link('https://ned.ipac.caltech.edu/byname?objname=' + q, 'NED ↗') + link('https://vsx.aavso.org/index.php?view=results.get&ident=' + q, 'VSX ↗') + '</div>'; report[idx] = rec; };
+    '<div class="links">' + link(CO.web('simbad') + '/simbad/sim-id?Ident=' + q, 'SIMBAD ↗') + link('https://ned.ipac.caltech.edu/byname?objname=' + q, 'NED ↗') + link('https://vsx.aavso.org/index.php?view=results.get&ident=' + q, 'VSX ↗') + '</div>'; report[idx] = rec; };
   let pos = CO.parsePosition(line), label = '', co = '', also = '';
   const named = !pos;
   if (/^coU/i.test(line) && !pos) return fail('Provisional coU name not understood');

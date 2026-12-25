@@ -24,7 +24,7 @@ d.text((x0 + 72, 74), 'OmniSky', font=font('Bold', 44), fill=text)
 d.text((x0, 168), 'Is my object', font=font('Bold', 50), fill=text)
 d.text((x0, 228), 'already known?', font=font('Bold', 50), fill=text)
 d.rectangle([x0, 300, x0 + 150, 304], fill=accent)
-for i, s in enumerate(['One check across 14 archives:', 'SIMBAD, VSX, Gaia DR3 and DR4, TNS,', 'SkyBoT, NED, the NASA Exoplanet', 'Archive and more.']):
+for i, s in enumerate(['One check across 15 archives:', 'SIMBAD, VSX, Gaia DR3 and DR4, TNS,', 'SkyBoT, NED, the NASA Exoplanet', 'Archive and more.']):
     d.text((x0, 326 + i * 34), s, font=font('Regular', 25), fill=dim)
 d.text((x0, 480), 'Up to 200 names or positions · CSV report', font=font('Regular', 21), fill=dim)
 d.text((x0, 540), 'omnisky.tech', font=font('SemiBold', 30), fill=link)
@@ -52,6 +52,6 @@ for name, hit, info in rows:
     else:
         d.text((px + 160, y), info, font=font('Regular', 19), fill=dim)
     y += 52
-d.text((px + 24, py + 470), '+ 8 more archives checked', font=font('Regular', 16), fill=dim)
+d.text((px + 24, py + 470), '+ 9 more archives checked', font=font('Regular', 16), fill=dim)
 img.save(out, optimize=True)
 print(out, img.size)

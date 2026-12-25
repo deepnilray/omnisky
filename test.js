@@ -29,4 +29,10 @@ const sep=(p,ra,dec)=>CO.sepArcsec(p.ra,p.dec,ra,dec);
 a(sep(N.find('Proxima Centauri'),217.42895,-62.67949)<1); a(sep(N.find("Kapteyn's Star"),77.91909,-45.01841)<1);
 a(sep(N.find('Lacaille 9352'),346.46678,-35.85308)<1); a(sep(N.find('Alpha Centauri'),219.90206,-60.83399)<1);
 a(sep(N.find('Proxima Cen b'),217.42886,-62.67949)<1); a(sep(N.find('Barnard b'),269.45208,4.69339)<1);
+// Gaia's variability flag and ASAS-SN count towards the verdict
+const gv={status:'match',hits:[{sep:0.2,variable:true}],host:'x'}, ten=Array(10).fill({status:'none'});
+a.strictEqual(CO.verdict([no,no,gv,sk,no],5,{named:true}),'Variable in Gaia DR3');
+a.strictEqual(CO.verdict([no,no,m(0.2),sk,no,...ten.slice(0,9),m(0.4)],5,{named:true}),'In ATLAS/ZTF/ASAS-SN variable lists');
+a.strictEqual(CO.SOURCES[14][0],'ASAS-SN variables');
+a.strictEqual(CO.web('simbad'),'https://simbad.cfa.harvard.edu'); a.strictEqual(CO.web('vizier'),'https://vizier.cfa.harvard.edu');
 console.log('ok');

@@ -11,7 +11,9 @@ const HOSTS = {
   quaero: ['https://api.ssodnet.imcce.fr/quaero/1/sso/']
 };
 const TIMEOUT = 15000, GAP = 400, MAXROWS = 200, COOL = 600000, LOCALWAIT = 8000;
-const last = {}, queue = {}, down = {};
+const last = {}, queue = {}, down = {}, answered = {};
+// the web pages to link to: the mirror that last answered, else the CfA mirror that CDS lists while Strasbourg is down
+const web = svc => answered[svc] || (svc === 'simbad' ? 'https://simbad.cfa.harvard.edu' : 'https://vizier.cfa.harvard.edu');
 // at most one request start per GAP ms for each service
 function slot(svc) {
   queue[svc] = (queue[svc] || Promise.resolve()).then(async () => {
@@ -48,7 +50,7 @@ async function failover(svc, fn) {
   if (!hosts.length) hosts = HOSTS[svc].slice(-1);
   for (const host of hosts) {
     await slot(svc);
-    try { const data = await fn(host); delete down[host]; return { data, host: new URL(host).host }; }
+    try { const data = await fn(host); delete down[host]; answered[svc] = new URL(host).origin; return { data, host: new URL(host).host }; }
     catch (e) {
       errors.push(new URL(host).host + ': ' + (e.name === 'AbortError' ? 'timed out' : e.message));
       if (e.refused) break;
@@ -164,13 +166,15 @@ async function simbadCone(pos, rad) {
   const q = `SELECT TOP 200 main_id, otype, ra, dec, pmra, pmdec, coo_err_maj, DISTANCE(POINT('ICRS',ra,dec),POINT('ICRS',${c})) AS d FROM basic WHERE CONTAINS(POINT('ICRS',ra,dec),CIRCLE('ICRS',${c},${fix((rad + WIDE) / 3600)}))=1 OR (CONTAINS(POINT('ICRS',ra,dec),CIRCLE('ICRS',${c},${fix((rad + 300) / 3600)}))=1 AND (ABS(pmra)>500 OR ABS(pmdec)>500)) ORDER BY d`;
   const r = await failover('simbad', async h => parseJSONTable(await get(h, { method: 'POST', body: new URLSearchParams({ request: 'doQuery', lang: 'adql', format: 'json', query: q }) })));
   const hits = r.data.map(x => ({ name: x.main_id, info: 'type ' + x.otype + (x.coo_err_maj > 60000 ? ', position very uncertain' : ''), sep: moved(pos, x.ra, x.dec, x.pmra, x.pmdec, 2000) }));
-  return { host: r.host, hits: hits.filter(h => h.sep <= rad).sort((a, b) => a.sep - b.sep) };
+  // CDS dates the CfA copy of SIMBAD, so say so: an object added later is not in it
+  const host = r.host === 'simbad.cfa.harvard.edu' ? r.host + ', data to 2026-10-14' : r.host;
+  return { host, hits: hits.filter(h => h.sep <= rad).sort((a, b) => a.sep - b.sep) };
 }
 function vizURL(host, params) { return host + '/viz-bin/asu-tsv?' + new URLSearchParams(params); }
 // An empty VizieR reply also appears when a mirror lacks the table, so each host must
 // first return rows for a position known to be occupied.
 const CANARY = { 'B/vsx/vsx': '279.2347 +38.7837', 'I/355/gaiadr3': '269.4485 +4.7394', 'J/AJ/156/241/table4': '108.63314 -13.38661', 'J/ApJS/249/18/table2': '0.00056 +62.10163',
-  'II/389/ps1_dr2': '291.3663 +42.7843', 'II/328/allwise': '291.3663 +42.7843', 'I/345/gaia2': '269.4485 +4.7394', 'IV/39/tic82': '291.3663 +42.7843' };
+  'II/389/ps1_dr2': '291.3663 +42.7843', 'II/328/allwise': '291.3663 +42.7843', 'I/345/gaia2': '269.4485 +4.7394', 'II/366/catv2021': '291.3663 +42.7843', 'IV/39/tic82': '291.3663 +42.7843' };
 const proven = {};
 async function vizQuery(source, params) {
   return failover('vizier', async h => {
@@ -203,11 +207,11 @@ async function vsxCone(pos, rad) {
   return first;
 }
 async function gaiaCone(pos, rad) {
-  const r = await vizQuery('I/355/gaiadr3', cone(pos, rad + WIDE, 'Source,RA_ICRS,DE_ICRS,pmRA,pmDE,Gmag,Plx,_r'));
+  const r = await vizQuery('I/355/gaiadr3', cone(pos, rad + WIDE, 'Source,RA_ICRS,DE_ICRS,pmRA,pmDE,Gmag,Plx,VarFlag,_r'));
   // second pass: stars fast enough to have left the first search circle
-  const fast = await vizQuery('I/355/gaiadr3', Object.assign(cone(pos, rad + 300, 'Source,RA_ICRS,DE_ICRS,pmRA,pmDE,Gmag,Plx,_r'), { PM: '>500' }));
+  const fast = await vizQuery('I/355/gaiadr3', Object.assign(cone(pos, rad + 300, 'Source,RA_ICRS,DE_ICRS,pmRA,pmDE,Gmag,Plx,VarFlag,_r'), { PM: '>500' }));
   const seen = new Set(r.data.map(x => x.Source));
-  const hits = r.data.concat(fast.data.filter(x => !seen.has(x.Source))).map(x => ({ name: 'Gaia DR3 ' + x.Source, co: coFromGaia(x.Source), info: ['G=' + x.Gmag, x.Plx && 'plx=' + x.Plx + ' mas'].filter(Boolean).join(', '),
+  const hits = r.data.concat(fast.data.filter(x => !seen.has(x.Source))).map(x => ({ name: 'Gaia DR3 ' + x.Source, co: coFromGaia(x.Source), info: ['G=' + x.Gmag, x.Plx && 'plx=' + x.Plx + ' mas', x.VarFlag === 'VARIABLE' && 'flagged variable'].filter(Boolean).join(', '), variable: x.VarFlag === 'VARIABLE',
     sep: moved(pos, num(x.RA_ICRS), num(x.DE_ICRS), num(x.pmRA) || 0, num(x.pmDE) || 0, 2016) }));
   return { host: r.host, hits: hits.filter(h => h.sep <= rad).sort((a, b) => a.sep - b.sep) };
 }
@@ -234,6 +238,7 @@ function vizTable(table, cols, map) {
 const list = (...a) => a.filter(Boolean).join(', ');
 const atlasVar = vizTable('J/AJ/156/241/table4', 'ATOID,Class,fp-period,ls-Pday', x => ({ name: 'ATO ' + x.ATOID, info: list(x.Class && 'class ' + x.Class, (x['fp-period'] || x['ls-Pday']) && 'P=' + period(x['fp-period'] || x['ls-Pday']) + ' d') }));
 const ztfVar = vizTable('J/ApJS/249/18/table2', 'ID,Type,Per', x => ({ name: x.ID, info: list(x.Type, x.Per && 'P=' + period(x.Per) + ' d') }));
+const asassn = vizTable('II/366/catv2021', 'ASASSN-V,Type,Per', x => ({ name: 'ASASSN-V ' + x['ASASSN-V'], info: list(x.Type, x.Per && 'P=' + period(x.Per) + ' d') }));
 const ps1 = vizTable('II/389/ps1_dr2', 'objID,gmag,rmag', x => ({ name: 'PS1 ' + x.objID, info: list(x.gmag && 'g=' + x.gmag, x.rmag && 'r=' + x.rmag) }));
 const wise = vizTable('II/328/allwise', 'AllWISE,W1mag,W2mag', x => ({ name: 'AllWISE ' + x.AllWISE, info: list(x.W1mag && 'W1=' + x.W1mag, x.W2mag && 'W2=' + x.W2mag) }));
 const tic = vizTable('IV/39/tic82', 'TIC,Tmag,Teff', x => ({ name: 'TIC ' + x.TIC, info: list(x.Tmag && 'T=' + x.Tmag, x.Teff && 'Teff=' + x.Teff + ' K') }));
@@ -308,7 +313,8 @@ const dr4 = relayCone('dr4', 2017.5, WIDE, x => ({ name: 'Gaia DR4 ' + x.source_
 // [name, check, short id]. The first five are always run.
 const SOURCES = [['SIMBAD', simbadCone, 'simbad'], ['VSX variables', vsxCone, 'vsx'], ['Gaia DR3', gaiaCone, 'gaia3'], ['Asteroids (SkyBoT)', skybotCone, 'skybot'], ['TNS transients', tnsCone, 'tns'],
   ['ATLAS variables', atlasVar, 'atlas'], ['ZTF variables', ztfVar, 'ztfvar'], ['ZTF alerts (ALeRCE)', alerce, 'alerce'], ['NED', ned, 'ned'], ['Exoplanet Archive', exo, 'exo'],
-  ['Gaia DR4', dr4, 'dr4'], ['Pan-STARRS DR2', ps1, 'ps1'], ['AllWISE', wise, 'wise'], ['TESS Input Catalog', tic, 'tic']];
+  ['Gaia DR4', dr4, 'dr4'], ['Pan-STARRS DR2', ps1, 'ps1'], ['AllWISE', wise, 'wise'], ['TESS Input Catalog', tic, 'tic'],
+  ['ASAS-SN variables', asassn, 'asassn']];
 
 // status: match | none | failed | skipped
 // Saved copies live in this browser only. They are shown when an archive fails.
@@ -345,12 +351,16 @@ function verdict(res, rad, opts) {
   if (has(1)) found.push('Known variable' + away(1));
   if (has(0)) found.push('In SIMBAD' + away(0));
   if (has(4)) found.push('On TNS' + away(4));
-  if (has(5) || has(6)) found.push('In ATLAS/ZTF variable lists' + away(5, 6));
+  // Gaia's own variability flag counts: a star can be flagged there and be missing from VSX
+  const flagged = gaia.status === 'match' && gaia.hits.find(h => h.variable);
+  if (flagged) found.push('Variable in Gaia DR3' + (flagged.sep >= 1.05 ? ' ' + flagged.sep.toFixed(1) + '″ away' : ''));
+  if (has(5) || has(6) || has(14)) found.push('In ATLAS/ZTF/ASAS-SN variable lists' + away(5, 6, 14));
   if (has(7)) found.push('ZTF alerts here' + away(7));
   if (has(8)) found.push('In NED' + away(8));
   if (has(9)) found.push('Planet host' + away(9));
   // Pan-STARRS, WISE and TIC list nearly every source, so they never decide the verdict
   const dead = ['SIMBAD', 'VSX', 'Gaia', 'SkyBoT', 'TNS', 'ATLAS list', 'ZTF list', 'ALeRCE', 'NED', 'Exoplanet Archive', 'Gaia DR4'].filter((n, i) => res[i] && res[i].status === 'failed');
+  if (res[14] && res[14].status === 'failed') dead.push('ASAS-SN list');
   const tail = (dead.length ? ' (' + dead.join(', ') + ' did not answer)' : '') + (ast.status === 'skipped' && !(opts && opts.named) ? ' (asteroids not checked)' : '');
   if (found.length) return found.join(' + ') + tail;
   if (dead.length) return 'Incomplete: retry' + tail;
@@ -410,7 +420,7 @@ let loading = null;
 async function builtIn(text) {
   if (!g.NAMES) return null;
   if (!g.NAMES.ready()) {
-    loading = loading || get('names.json?v=19', undefined, 20000).then(t => g.NAMES.load(JSON.parse(t))).catch(() => { loading = null; });
+    loading = loading || get('names.json?v=20', undefined, 20000).then(t => g.NAMES.load(JSON.parse(t))).catch(() => { loading = null; });
     await loading;
   }
   const h = g.NAMES.find(text);
@@ -545,6 +555,6 @@ async function lookup(text) {
   if (errors.length) throw new Error(errors.join(', ') + ' did not answer');
   return null;
 }
-g.CO = { stop, resume, fromJName, fromGalactic, coU, setRegistry, findCo, SOURCES, checkSource, verdict, resolve, parsePosition, parseCo, coFromGaia, coFromAsteroid, parseTSV, sepArcsec, MAXROWS };
+g.CO = { web, stop, resume, fromJName, fromGalactic, coU, setRegistry, findCo, SOURCES, checkSource, verdict, resolve, parsePosition, parseCo, coFromGaia, coFromAsteroid, parseTSV, sepArcsec, MAXROWS };
 if (typeof module !== 'undefined') module.exports = g.CO;
 })(typeof window !== 'undefined' ? window : globalThis);
