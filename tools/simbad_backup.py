@@ -13,6 +13,8 @@ LIMIT = float(os.environ.get('HOURS', '5.3')) * 3600
 
 
 START = time.time()
+MIN_SPLIT = 10000  # narrowest id range worth splitting after a failed request
+GOT = {}  # finished ranges, so a requeued part does not fetch them again
 CHUNK = 500000  # split any id range holding more rows than this (server limit is 2,000,000)
 
 
@@ -45,16 +47,26 @@ def rows(text):
 
 def fetch(url, cols, table, key, lo, hi):
     """Header line and all rows with lo <= id < hi, checked against count(*)."""
+    if (table, lo, hi) in GOT:
+        return GOT[table, lo, hi]
     where = f'FROM {table} WHERE {key} >= {lo} AND {key} < {hi}'
     for attempt in range(3):  # SIMBAD is updated live, so a count can change under us
-        want = int(rows(tap(url, f'SELECT count(*) {where}'))[0])
+        want = int(rows(tap(url, f'SELECT count(*) {where}', 3))[0])
         if want > CHUNK and hi - lo > 1:
             mid = (lo + hi) // 2
             head, a = fetch(url, cols, table, key, lo, mid)
             return head, a + fetch(url, cols, table, key, mid, hi)[1]
-        text = tap(url, f'SELECT {cols} {where}')
+        try:
+            text = tap(url, f'SELECT {cols} {where}', 3)
+        except Exception:
+            if hi - lo <= MIN_SPLIT or late():
+                raise
+            mid = (lo + hi) // 2
+            head, a = fetch(url, cols, table, key, lo, mid)
+            return head, a + fetch(url, cols, table, key, mid, hi)[1]
         if len(rows(text)) == want:
-            return text.split('\n', 1)[0], rows(text)
+            GOT[table, lo, hi] = text.split('\n', 1)[0], rows(text)
+            return GOT[table, lo, hi]
         print(f'  {table} {lo}: got {len(rows(text))} rows, expected {want}', flush=True)
         time.sleep(30)
     raise ValueError(f'{table} {lo}: row count never matched')
@@ -114,31 +126,35 @@ def pick(done):
 def main():
     done = assets()
     m = pick(done)
-    url, missing, failed = m['mirror'], 0, 0
+    url = m['mirror']
+    todo = []
     for t, info in m['tables'].items():
-        key, step = TABLES[t][0], info['step']
-        for lo in range(0, info['max'] + 1, step):
+        for lo in range(0, info['max'] + 1, info['step']):
             name = f'{t}-{lo:010d}.tsv.gz'
-            if name in done:
-                continue
-            if late() or failed >= 3:  # three failed parts in a row: the mirror is gone
-                missing += 1
-                continue
-            try:
-                head, body = fetch(url, info['columns'], t, key, lo, lo + step)
-            except Exception as e:
-                print(name, 'failed:', e, flush=True)
-                missing, failed = missing + 1, failed + 1
-                continue
-            failed = 0
-            with gzip.open(name, 'wt', encoding='utf-8') as f:
-                f.write('\n'.join([head, *body]) + '\n')
-            upload(name)
-            os.remove(name)
-            print(f'{name}: {len(body)} rows', flush=True)
-            time.sleep(1)
-    print('parts still missing:', missing)
-    if missing:
+            if name not in done:
+                todo.append((name, t, lo, info))
+    failed = 0
+    while todo and not late():  # failed parts go to the back of the queue
+        name, t, lo, info = todo.pop(0)
+        try:
+            head, body = fetch(url, info['columns'], t, TABLES[t][0], lo, lo + info['step'])
+        except Exception as e:
+            print(name, 'failed:', e, flush=True)
+            todo.append((name, t, lo, info))
+            failed += 1
+            if failed >= 3:  # the mirror is struggling: give it a rest
+                time.sleep(600)
+                failed = 0
+            continue
+        failed = 0
+        with gzip.open(name, 'wt', encoding='utf-8') as f:
+            f.write('\n'.join([head, *body]) + '\n')
+        upload(name)
+        os.remove(name)
+        print(f'{name}: {len(body)} rows', flush=True)
+        time.sleep(1)
+    print('parts still missing:', len(todo))
+    if todo:
         sys.exit(1)
 
 
